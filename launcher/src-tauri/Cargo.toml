@@ -28,4 +28,4 @@ keyring = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1"
-sysinfo = "0.33"
+sysinfo = "0.39"
