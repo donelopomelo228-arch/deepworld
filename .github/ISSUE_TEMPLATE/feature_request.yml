@@ -1,0 +1,35 @@
+name: Предложить функцию
+description: Новая возможность для экосистемы DeepWorld
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Компонент
+      options:
+        - Website
+        - Launcher
+        - DeepWorld Core
+        - Industrial modpack
+        - Server / Bridge
+        - Infrastructure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую проблему решает функция
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Предлагаемое решение
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Критерии готовности
+      placeholder: "- [ ] ..."

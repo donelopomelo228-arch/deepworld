@@ -1,0 +1,82 @@
+name: Build DeepWorld Launcher
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'launcher-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: --target x86_64-pc-windows-msvc
+            artifact: windows-x64
+          - platform: ubuntu-22.04
+            args: ''
+            artifact: linux-x64
+          - platform: macos-14
+            args: --target aarch64-apple-darwin
+            artifact: macos-arm64
+    runs-on: ${{ matrix.platform }}
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: /
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'windows-latest' && 'x86_64-pc-windows-msvc' || matrix.platform == 'macos-14' && 'aarch64-apple-darwin' || '' }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and frontend build
+        run: npm run check && npm run build
+
+      - name: Build Tauri bundles
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEEPWORLD_SITE_ORIGIN: https://deepworld.site
+        with:
+          projectPath: launcher
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: DeepWorld Launcher __VERSION__
+          releaseBody: Automated DeepWorld Launcher build.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Upload raw bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deepworld-launcher-${{ matrix.artifact }}
+          path: |
+            launcher/src-tauri/target/**/release/bundle/**/*.exe
+            launcher/src-tauri/target/**/release/bundle/**/*.msi
+            launcher/src-tauri/target/**/release/bundle/**/*.AppImage
+            launcher/src-tauri/target/**/release/bundle/**/*.deb
+            launcher/src-tauri/target/**/release/bundle/**/*.rpm
+            launcher/src-tauri/target/**/release/bundle/**/*.dmg
+          if-no-files-found: error

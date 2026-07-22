@@ -1,0 +1,43 @@
+name: Сообщить об ошибке
+description: Ошибка сайта, лаунчера, Core или модпака
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Компонент
+      options:
+        - Website
+        - Launcher
+        - DeepWorld Core
+        - Industrial modpack
+        - Server / Bridge
+        - CI / DevOps
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Что произошло
+      description: Опишите ожидаемое и фактическое поведение.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: "1. Открыть...\n2. Нажать...\n3. Увидеть..."
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Окружение
+      description: ОС, браузер, версия Java, Minecraft, Forge и версия компонента.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи
+      description: Удалите пароли, токены и персональные данные.
+      render: shell

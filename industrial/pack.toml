@@ -1,0 +1,18 @@
+name = "DeepWorld Industrial"
+slug = "deepworld-industrial"
+version = "0.1.0-alpha"
+minecraft = "1.20.1"
+loader = "forge"
+forge = "47.4.10"
+java = 17
+channel = "alpha"
+min_memory_mb = 4096
+recommended_memory_mb = 6144
+max_memory_mb = 12288
+
+[server]
+host = "play.deepworld.example"
+port = 25565
+
+[branding]
+summary = "Индустриальная автоматизация, энергетика и логистика с собственной прогрессией DeepWorld."

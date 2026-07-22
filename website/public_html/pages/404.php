@@ -1,0 +1,4 @@
+<?php
+declare(strict_types=1);require_once __DIR__.'/../config/bootstrap.php';http_response_code(404);$pageTitle='Страница не найдена — DeepWorld';$pageDescription='Запрошенная страница DeepWorld не существует.';$pageRobots='noindex,nofollow';require_once app_path('includes/header.php');?>
+<main class="dw-error-page"><div class="container"><div class="dw-error-code">404</div><h1>Эта локация не найдена</h1><p>Возможно, адрес изменился или страница ещё не создана. Вернитесь на главную либо откройте нужный раздел.</p><div class="dw-public-actions"><a class="btn btn-primary" href="/index.php"><i class="fas fa-home"></i> На главную</a><a class="btn btn-outline" href="/pages/support.php"><i class="fas fa-headset"></i> Поддержка</a></div></div></main>
+<?php require_once app_path('includes/footer.php'); ?>

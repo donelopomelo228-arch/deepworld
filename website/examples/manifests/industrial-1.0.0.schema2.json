@@ -1,0 +1,50 @@
+{
+  "schema": 2,
+  "slug": "industrial",
+  "version": "1.0.0",
+  "channel": "stable",
+  "java": {
+    "major": 21,
+    "vendor": "Eclipse Temurin",
+    "packages": {
+      "windows-x64": {
+        "url": "https://cdn.deepworld.site/runtime/java-21-windows-x64.zip",
+        "mirrors": [],
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "size": 1,
+        "archive": "zip",
+        "executable": "bin/javaw.exe"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "mods/example-mod.jar",
+      "url": "https://cdn.deepworld.site/modpacks/industrial/1.0.0/mods/example-mod.jar",
+      "mirrors": [],
+      "size": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "executable": false
+    }
+  ],
+  "delete": [],
+  "launch": {
+    "main_class": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+    "classpath": ["libraries/example.jar"],
+    "jvm_args": ["-Dfile.encoding=UTF-8"],
+    "game_args": [
+      "--username", "${username}",
+      "--uuid", "${uuid}",
+      "--accessToken", "${session_token}",
+      "--gameDir", "${game_directory}",
+      "--assetsDir", "${assets_root}",
+      "--server", "${server_host}",
+      "--port", "${server_port}"
+    ],
+    "working_directory": ".",
+    "natives_directory": "natives",
+    "environment": {}
+  },
+  "total_files": 1,
+  "total_size": 1
+}

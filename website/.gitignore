@@ -1,0 +1,16 @@
+/public_html/config/local.php
+/public_html/uploads/avatars/*
+!/public_html/uploads/avatars/.keep
+/public_html/uploads/skins/*
+!/public_html/uploads/skins/.keep
+/public_html/downloads/*
+!/public_html/downloads/.htaccess
+*.log
+*.zip
+*.rar
+*.7z
+.env
+/launcher/node_modules/
+/launcher/dist/
+/launcher/src-tauri/target/
+/public_html/private/launcher_manifests/*.json

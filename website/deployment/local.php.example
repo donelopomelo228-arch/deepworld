@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Скопируйте файл в public_html/config/local.php и заполните значения.
+ * Каталог config закрыт от HTTP-доступа правилами .htaccess.
+ */
+return [
+    'APP_URL' => 'https://deepworld.site',
+    'APP_ENV' => 'production',
+    'APP_DEBUG' => false,
+    'APP_KEY' => 'CHANGE_ME_TO_A_RANDOM_64_HEX_STRING',
+
+    'DB_HOST' => 'localhost',
+    'DB_PORT' => 3306,
+    'DB_NAME' => 'deepworld',
+    'DB_USER' => 'deepworld',
+    'DB_PASS' => 'CHANGE_ME',
+
+    'MAIL_HOST' => 'smtp.example.com',
+    'MAIL_PORT' => 465,
+    'MAIL_SECURE' => 'ssl',
+    'MAIL_USERNAME' => 'no-reply@example.com',
+    'MAIL_PASSWORD' => 'CHANGE_ME',
+    'MAIL_FROM' => 'no-reply@example.com',
+    'MAIL_FROM_NAME' => 'DeepWorld',
+
+    'TELEGRAM_BOT_TOKEN' => '',
+    'TELEGRAM_BOT_USERNAME' => 'deepworld_site_bot',
+    'TELEGRAM_WEBHOOK_KEY' => '',
+    'TELEGRAM_WEBHOOK_SECRET' => '',
+
+    'FORUM_ENABLED' => false,
+    'FORUM_URL' => 'https://forum.deepworld.site',
+    'FORUM_API_KEY' => '',
+    'FORUM_OAUTH_CLIENT_ID' => '',
+    'FORUM_OAUTH_CLIENT_SECRET' => '',
+    'FORUM_OAUTH_SCOPES' => 'profile',
+    'FORUM_WEBHOOK_SECRET' => '',
+];

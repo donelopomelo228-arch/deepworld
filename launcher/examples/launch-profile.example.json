@@ -1,0 +1,24 @@
+{
+  "main_class": "cpw.mods.bootstraplauncher.BootstrapLauncher",
+  "classpath": [
+    "libraries/cpw/mods/bootstraplauncher/1.1.2/bootstraplauncher-1.1.2.jar",
+    "libraries/your-real-loader-and-minecraft-libraries.jar"
+  ],
+  "jvm_args": [
+    "-Dfile.encoding=UTF-8",
+    "-Djava.net.preferIPv4Stack=true"
+  ],
+  "game_args": [
+    "--username", "${username}",
+    "--uuid", "${uuid}",
+    "--accessToken", "${session_token}",
+    "--version", "${version_name}",
+    "--gameDir", "${game_directory}",
+    "--assetsDir", "${assets_root}",
+    "--server", "${server_host}",
+    "--port", "${server_port}"
+  ],
+  "working_directory": ".",
+  "natives_directory": "natives",
+  "environment": {}
+}

@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /config/
+Disallow: /includes/
+Disallow: /PHPMailer/
+Disallow: /pages/admin
+Disallow: /pages/account_settings.php
+Disallow: /pages/dashboard.php
+Disallow: /pages/game_profile.php
+Disallow: /pages/notifications.php
+Disallow: /pages/profile.php
+Disallow: /pages/link_telegram.php
+Disallow: /pages/unlink_telegram.php
+Disallow: /pages/forgot_password.php
+Disallow: /pages/reset_password.php
+Sitemap: https://deepworld.site/sitemap.xml

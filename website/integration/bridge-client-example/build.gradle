@@ -1,0 +1,16 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'site.deepworld'
+version = '1.0.0'
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.17.2'
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+application { mainClass = 'site.deepworld.bridge.BridgeExample' }

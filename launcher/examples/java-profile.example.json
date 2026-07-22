@@ -1,0 +1,22 @@
+{
+  "major": 21,
+  "vendor": "Eclipse Temurin",
+  "packages": {
+    "windows-x64": {
+      "url": "https://cdn.deepworld.site/runtime/java-21-windows-x64.zip",
+      "mirrors": [],
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "size": 0,
+      "archive": "zip",
+      "executable": "bin/javaw.exe"
+    },
+    "linux-x64": {
+      "url": "https://cdn.deepworld.site/runtime/java-21-linux-x64.tar.gz",
+      "mirrors": [],
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "size": 0,
+      "archive": "tar.gz",
+      "executable": "bin/java"
+    }
+  }
+}

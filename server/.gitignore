@@ -1,0 +1,9 @@
+*
+!.gitignore
+!README.md
+!*.example
+!*.template
+!config/
+!config/**
+!scripts/
+!scripts/**

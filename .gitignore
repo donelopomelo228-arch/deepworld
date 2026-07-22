@@ -1,0 +1,57 @@
+# Secrets and local settings
+website/public_html/config/local.php
+.env
+.env.*
+!.env.example
+
+# User uploads and runtime data
+website/public_html/uploads/avatars/*
+website/public_html/uploads/skins/*
+!website/public_html/uploads/**/.htaccess
+website/public_html/private/
+website/public_html/logs/
+
+# Launcher build output
+launcher/node_modules/
+launcher/dist/
+launcher/src-tauri/target/
+
+# Forge build and run directories
+core/.gradle/
+core/build/
+core/run/
+core/run-server/
+
+# Modpack input/output and third-party binaries
+industrial/build/
+industrial/mods.lock.json
+industrial/**/*.jar
+industrial/**/*.zip
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Repository publication helpers and generated bundles
+github-workdir/
+*.bundle
+*.patch
+
+# Server runtime
+server/world*/
+server/logs/
+server/crash-reports/
+server/backups/
+server/libraries/
+server/versions/
+server/mods/*.jar
+server/*.jar
+server/eula.txt
+server/usercache.json
+server/usernamecache.json
+server/ops.json
+server/whitelist.json
+server/banned-*.json

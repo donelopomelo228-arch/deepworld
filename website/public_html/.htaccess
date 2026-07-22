@@ -1,0 +1,58 @@
+DirectoryIndex index.php
+Options -Indexes
+RewriteEngine On
+
+# Канонические адреса старых статических страниц
+RewriteRule ^pages/(privacy|terms|rules|team)\.html$ /pages/$1.php [R=301,L,NE]
+
+# Короткие адреса
+RewriteRule ^community/?$ pages/forum.php [QSA,L,NC]
+RewriteRule ^servers/([a-z0-9-]+)/monitoring/?$ pages/monitoring.php?slug=$1 [QSA,L,NC]
+RewriteRule ^servers/([a-z0-9-]+)/?$ pages/server.php?slug=$1 [QSA,L,NC]
+
+# Внутренние каталоги не должны быть доступны из браузера
+RewriteRule ^(?:config|database|downloads|includes|scripts|PHPMailer)/ - [F,L,NC]
+
+# Реальные публичные файлы и каталоги
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Настоящая страница 404 вместо выдачи главной страницы
+RewriteRule ^ pages/404.php [L]
+ErrorDocument 404 /pages/404.php
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+<FilesMatch "(?i)\.(?:env|sql|log|zip|rar|7z|tar|gz|bak|old|dist|ini|md)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "(?i)^(?:README|structure|CHANGELOG|DEPLOYMENT|QA_REPORT|AUDIT_REPORT|VERSION).*$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json application/xml image/svg+xml
+</IfModule>
+
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+    ExpiresByType image/png "access plus 30 days"
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/gif "access plus 30 days"
+    ExpiresByType image/webp "access plus 30 days"
+    ExpiresByType image/x-icon "access plus 30 days"
+    ExpiresByType font/woff2 "access plus 30 days"
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    <FilesMatch "\.(?:css|js|png|jpe?g|gif|webp|ico|woff2)$">
+        Header set Cache-Control "public, max-age=604800"
+    </FilesMatch>
+</IfModule>
