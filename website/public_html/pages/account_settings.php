@@ -20,19 +20,63 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['update_pro
             $check=db()->prepare('SELECT id FROM users WHERE email=? AND id<>? LIMIT 1');$check->execute([$email,$userId]);
             if ($check->fetch()) $error='Этот email уже используется.';
             else {
+                $currentEmailStmt = db()->prepare('SELECT email FROM users WHERE id=? LIMIT 1');
+                $currentEmailStmt->execute([$userId]);
+                $currentEmail = mb_strtolower((string) ($currentEmailStmt->fetchColumn() ?: ''));
+                $emailChanged = !hash_equals($currentEmail, $email);
+
                 $sets=['email=?'];$params=[$email];
                 if (db_column_exists('users','bio')){$sets[]='bio=?';$params[]=$bio;}
                 if (db_column_exists('users','updated_at'))$sets[]='updated_at=NOW()';
                 $params[]=$userId;
-                db()->prepare('UPDATE users SET '.implode(',',$sets).' WHERE id=?')->execute($params);
+
+                $pdo = db();
+                $pdo->beginTransaction();
+                try {
+                    $pdo->prepare('UPDATE users SET '.implode(',',$sets).' WHERE id=?')->execute($params);
+                    if ($emailChanged) user_revoke_auth_sessions((int) $userId);
+                    $pdo->commit();
+                } catch (Throwable $transactionError) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    throw $transactionError;
+                }
+
                 $_SESSION['email']=$email;
-                $message='Профиль обновлён.';
-                user_log_activity((int) $userId, 'profile_update', 'Обновлён профиль');
-                if (forum_account_link((int) $userId) !== null) {
-                    forum_record_sync_job('profile_updated', [
-                        'email' => $email,
-                        'bio' => $bio,
-                    ], (int) $userId);
+                if ($emailChanged) delete_remember_cookie();
+                $message=$emailChanged
+                    ? 'Профиль обновлён. После изменения email сессии лаунчера и других устройств завершены.'
+                    : 'Профиль обновлён.';
+                user_log_activity(
+                    (int) $userId,
+                    $emailChanged ? 'email_change' : 'profile_update',
+                    $emailChanged ? 'Изменён email и отозваны постоянные сессии' : 'Обновлён профиль'
+                );
+                if ($emailChanged) {
+                    try {
+                        notification_user(
+                            (int) $userId,
+                            'security',
+                            'Email аккаунта изменён',
+                            'Для защиты аккаунта сессии лаунчера и других устройств были завершены.',
+                            '/pages/account_settings.php#settings-security',
+                            'fa-envelope-circle-check',
+                            'high',
+                            null,
+                            'email-change-' . $userId . '-' . time()
+                        );
+                    } catch (Throwable $notificationError) {
+                        error_log('Email change notification [' . request_id() . ']: ' . $notificationError->getMessage());
+                    }
+                }
+                try {
+                    if (forum_account_link((int) $userId) !== null) {
+                        forum_record_sync_job('profile_updated', [
+                            'email' => $email,
+                            'bio' => $bio,
+                        ], (int) $userId);
+                    }
+                } catch (Throwable $forumError) {
+                    error_log('Forum profile sync [' . request_id() . ']: ' . $forumError->getMessage());
                 }
             }
         } catch(Throwable $e){error_log('Profile update: '.$e->getMessage());$error='Не удалось обновить профиль.';}

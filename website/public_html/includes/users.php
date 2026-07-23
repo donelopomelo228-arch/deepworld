@@ -94,6 +94,59 @@ function user_log_activity(?int $userId, string $type, string $description, ?str
     }
 }
 
+/**
+ * Revokes every persistent authentication channel for an account.
+ *
+ * The current in-memory PHP session is intentionally left alive so a user who
+ * changes their own password can continue the current browser session. Callers
+ * may run this function inside an existing database transaction.
+ *
+ * @return array{browser:int,launcher:int,game:int}
+ */
+function user_revoke_auth_sessions(int $userId): array
+{
+    if ($userId < 1) {
+        throw new InvalidArgumentException('Некорректный пользователь.');
+    }
+
+    $result = ['browser' => 0, 'launcher' => 0, 'game' => 0];
+    $pdo = db();
+
+    if (db_table_exists('user_sessions')) {
+        $stmt = $pdo->prepare('DELETE FROM user_sessions WHERE user_id=?');
+        $stmt->execute([$userId]);
+        $result['browser'] = $stmt->rowCount();
+    }
+
+    if (db_table_exists('launcher_auth_tokens')) {
+        if (db_column_exists('launcher_auth_tokens', 'revoked_at')) {
+            $stmt = $pdo->prepare(
+                'UPDATE launcher_auth_tokens SET revoked_at=NOW() WHERE user_id=? AND revoked_at IS NULL'
+            );
+        } else {
+            // Compatibility with an unfinished pre-migration table.
+            $stmt = $pdo->prepare('DELETE FROM launcher_auth_tokens WHERE user_id=?');
+        }
+        $stmt->execute([$userId]);
+        $result['launcher'] = $stmt->rowCount();
+    }
+
+    if (db_table_exists('launcher_game_sessions')) {
+        if (db_column_exists('launcher_game_sessions', 'revoked_at')) {
+            $stmt = $pdo->prepare(
+                'UPDATE launcher_game_sessions SET revoked_at=NOW() WHERE user_id=? AND revoked_at IS NULL'
+            );
+        } else {
+            // Compatibility with an unfinished pre-migration table.
+            $stmt = $pdo->prepare('DELETE FROM launcher_game_sessions WHERE user_id=?');
+        }
+        $stmt->execute([$userId]);
+        $result['game'] = $stmt->rowCount();
+    }
+
+    return $result;
+}
+
 function user_delete_uploaded_file(?string $value, string $directory): void
 {
     $name = basename(trim((string) $value));

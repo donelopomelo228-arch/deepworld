@@ -35,7 +35,7 @@
     "game_args": [
       "--username", "${username}",
       "--uuid", "${uuid}",
-      "--accessToken", "${session_token}",
+      "--accessToken", "${access_token}",
       "--gameDir", "${game_directory}",
       "--assetsDir", "${assets_root}",
       "--server", "${server_host}",

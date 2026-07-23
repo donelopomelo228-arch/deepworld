@@ -56,6 +56,8 @@ class ReleaseToolTests(unittest.TestCase):
             launch = json.loads(profile.read_text("utf-8"))
             self.assertEqual(launch["main_class"], "cpw.mods.bootstraplauncher.BootstrapLauncher")
             self.assertIn("${username}", launch["game_args"])
+            self.assertIn("${access_token}", launch["game_args"])
+            self.assertNotIn("${session_token}", launch["game_args"])
             self.assertIn("libraries/com/example/library/1.0/library-1.0.jar", launch["classpath"])
 
             imported = base / "imported"

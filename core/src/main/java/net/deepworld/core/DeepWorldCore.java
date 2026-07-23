@@ -14,11 +14,21 @@ import org.slf4j.Logger;
 public final class DeepWorldCore {
     public static final String MOD_ID = "deepworldcore";
     private static final Logger LOGGER = LogUtils.getLogger();
-    private final DeepWorldService service = new DeepWorldService();
+    private static DeepWorldService service;
 
     public DeepWorldCore() {
+        service = new DeepWorldService();
+        DeepWorldNetwork.register();
         MinecraftForge.EVENT_BUS.register(this);
         LOGGER.info("DeepWorld Core {} initialized", DeepWorldService.VERSION);
+    }
+
+    public static DeepWorldService service() {
+        DeepWorldService current = service;
+        if (current == null) {
+            throw new IllegalStateException("DeepWorld Core service is not initialized");
+        }
+        return current;
     }
 
     @SubscribeEvent

@@ -1,6 +1,6 @@
 [package]
 name = "deepworld-launcher"
-version = "1.0.0"
+version = "1.1.0"
 description = "Official DeepWorld modpack launcher"
 authors = ["DeepWorld Team"]
 edition = "2021"

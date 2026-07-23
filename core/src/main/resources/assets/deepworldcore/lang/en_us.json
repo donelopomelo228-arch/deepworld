@@ -1,0 +1,10 @@
+{
+  "deepworldcore.status.connected": "Connected to DeepWorld",
+  "deepworldcore.status.offline": "DeepWorld API is unavailable",
+  "deepworldcore.auth.checking": "Validating your DeepWorld Launcher session…",
+  "deepworldcore.auth.success": "DeepWorld authentication completed. Welcome!",
+  "deepworldcore.auth.missing": "No game session was provided. Start the game from DeepWorld Launcher.",
+  "deepworldcore.auth.invalid": "The game session is invalid. Start the game again from DeepWorld Launcher.",
+  "deepworldcore.auth.timeout": "Session validation timed out. Please try again.",
+  "deepworldcore.auth.unavailable": "DeepWorld authentication is temporarily unavailable. Please try later."
+}

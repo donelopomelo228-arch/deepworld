@@ -1,12 +1,13 @@
 # Roadmap
 
-## Текущая ветка — 1.7.x development
+## Текущая ветка — 1.8.x development
 
 - импорт и аудит реального Industrial-модпака;
 - получение настоящего Forge launch profile;
 - сборка клиентской и серверной частей;
 - публикация alpha manifest;
 - сборка DeepWorld Core JAR;
+- интеграционный тест launcher-сессии и переподключения;
 - первый launcher installer для Windows;
 - интеграционный тест сайт → лаунчер → Core → сервер.
 

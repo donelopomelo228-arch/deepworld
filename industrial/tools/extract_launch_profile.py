@@ -235,7 +235,7 @@ def translate_placeholder(value: str) -> str:
     replacements = {
         "${auth_player_name}": "${username}",
         "${auth_uuid}": "${uuid}",
-        "${auth_access_token}": "${session_token}",
+        "${auth_access_token}": "${access_token}",
         "${game_directory}": "${game_directory}",
         "${assets_root}": "${assets_root}",
         "${natives_directory}": "${natives_directory}",

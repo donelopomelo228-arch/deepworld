@@ -1082,6 +1082,18 @@ async fn launch_modpack(
         let games = state.running_games.lock().map_err(|_| "Ошибка состояния игры.")?;
         if games.contains_key(&slug) { return Err("Эта сборка уже запущена.".into()); }
     }
+    if !(40..=200).contains(&session_token.len())
+        || !session_token.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    {
+        return Err("Лаунчер не получил корректную игровую сессию.".into());
+    }
+    if username.len() < 2
+        || username.len() > 32
+        || !username.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return Err("Некорректное имя игрового аккаунта.".into());
+    }
+    if server_port == 0 { return Err("Некорректный порт игрового сервера.".into()); }
     let pack_dir = safe_join(&modpacks_root(&app)?, &slug)?;
     let manifest: ModpackManifest = read_json(&pack_dir.join("manifest.json"))?;
     validate_manifest(&manifest)?;
@@ -1100,7 +1112,10 @@ async fn launch_modpack(
     let mut replacements = BTreeMap::new();
     replacements.insert("${username}", username.clone());
     replacements.insert("${uuid}", uuid);
-    replacements.insert("${session_token}", session_token);
+    // The DeepWorld game-process session must not appear in the Java command line.
+    // DeepWorld Core reads it from the child process environment and sends it
+    // to the server over the mandatory Forge channel.
+    replacements.insert("${session_token}", "0".into());
     replacements.insert("${access_token}", "0".into());
     replacements.insert("${game_directory}", pack_dir.to_string_lossy().into_owned());
     replacements.insert("${assets_root}", pack_dir.join("assets").to_string_lossy().into_owned());
@@ -1124,6 +1139,9 @@ async fn launch_modpack(
     command.arg(&manifest.launch.main_class);
     for arg in &manifest.launch.game_args { command.arg(replace_placeholders(arg, &replacements)); }
     for (key, value) in &manifest.launch.environment { command.env(key, replace_placeholders(value, &replacements)); }
+    command.env("DEEPWORLD_SESSION_TOKEN", session_token);
+    command.env("DEEPWORLD_SERVER_SLUG", &slug);
+    command.env("DEEPWORLD_LAUNCHER_VERSION", env!("CARGO_PKG_VERSION"));
     command.stdout(Stdio::from(stdout_file)).stderr(Stdio::from(stderr_file));
     #[cfg(target_os = "windows")]
     if !show_console {

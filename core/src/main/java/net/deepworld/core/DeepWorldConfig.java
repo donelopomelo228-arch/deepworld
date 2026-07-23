@@ -18,6 +18,8 @@ public record DeepWorldConfig(
     int cycleIntervalSeconds,
     int heartbeatIntervalSeconds,
     int requestTimeoutSeconds,
+    boolean requireLauncherAuth,
+    int authTimeoutSeconds,
     boolean allowConsoleCommands,
     String permissionCommandTemplate
 ) {
@@ -34,6 +36,8 @@ public record DeepWorldConfig(
             boundedInt("DEEPWORLD_CYCLE_SECONDS", 10, 5, 300),
             boundedInt("DEEPWORLD_HEARTBEAT_SECONDS", 30, 10, 600),
             boundedInt("DEEPWORLD_REQUEST_TIMEOUT_SECONDS", 8, 3, 60),
+            bool("DEEPWORLD_REQUIRE_LAUNCHER_AUTH", false),
+            boundedInt("DEEPWORLD_AUTH_TIMEOUT_SECONDS", 15, 5, 60),
             bool("DEEPWORLD_ALLOW_CONSOLE_COMMANDS", false),
             env("DEEPWORLD_PERMISSION_COMMAND", "lp user {player} permission set {permission} true")
         );
@@ -46,6 +50,10 @@ public record DeepWorldConfig(
 
     public boolean configured() {
         return !serverSlug.isBlank() && !bridgeToken.isBlank();
+    }
+
+    public boolean launcherAuthenticationReady() {
+        return requireLauncherAuth && configured();
     }
 
     private static String normalizeSlug(String value) {

@@ -16,7 +16,7 @@
 
 ## Текущее состояние
 
-Версия платформы: **1.7.0-dev**.
+Версия платформы: **1.8.0-dev**.
 
 В разработке находится первая сборка **DeepWorld Industrial**:
 
@@ -26,7 +26,8 @@
 - отдельные клиентская и серверная части;
 - автоматический аудит JAR и зависимостей;
 - файловый манифест для DeepWorld Launcher;
-- Bridge protocol v2 через DeepWorld Core.
+- Bridge protocol v2 через DeepWorld Core;
+- авторизация игрового процесса через DeepWorld Launcher и Core 0.3.
 
 ## Первый запуск обработки модпака
 
@@ -76,6 +77,10 @@ website/public_html/config/local.php
 - [Импорт Industrial-модпака](industrial/README.md)
 - [Лаунчер](launcher/README.md)
 - [DeepWorld Core](core/README.md)
+- [Авторизация лаунчера](docs/LAUNCHER_AUTH_FLOW.md)
+- [Релиз 1.8.0-dev](docs/RELEASE_1.8.0.md)
+- [Развёртывание 1.8.0-dev](docs/DEPLOY_1.8.0.md)
+- [QA 1.8.0-dev](docs/QA_REPORT_1.8.0.md)
 
 ## Правовой статус
 

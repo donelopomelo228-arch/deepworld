@@ -1,4 +1,4 @@
-# DeepWorld Launcher 1.0.0
+# DeepWorld Launcher 1.1.0
 
 Официальный desktop-лаунчер модового проекта DeepWorld.
 
@@ -12,7 +12,7 @@
 - удаление устаревших файлов;
 - автоматическая установка требуемой Java;
 - настройка RAM, каталога игры, потоков и скорости загрузки;
-- одноразовая игровая сессия перед запуском Minecraft;
+- защищённая игровая сессия с поддержкой переподключения;
 - запуск и остановка Minecraft, журналы и crash-report;
 - проверка обновления самого лаунчера;
 - Windows NSIS installer, Linux bundles и macOS DMG через CI.
@@ -71,3 +71,14 @@ python tools/build_manifest.py ./client \
 ## Важно
 
 Репозиторий содержит готовый код лаунчера, но установщик нельзя честно назвать игровым релизом до публикации реального модпака, Java-пакетов и корректного launch profile для выбранной версии Minecraft/Forge/NeoForge.
+
+## Secure game session handoff
+
+Launcher 1.1.0 no longer places the DeepWorld game-process token in the Java
+command line. The token is supplied to the child process as
+`DEEPWORLD_SESSION_TOKEN`; DeepWorld Core 0.3.0 sends it to the server through
+the Forge network channel and the server validates it through DeepWorld Web.
+
+The launch manifest should use `${access_token}` for Minecraft's regular
+`--accessToken` argument. It is replaced by the harmless value `0`; do not put
+`${session_token}` into a public manifest.

@@ -22,4 +22,6 @@ iteration. The development sequence is:
 - install/repair/launch works in a clean Windows VM;
 - mandatory launcher updates are tested;
 - crash report reaches the website support console;
-- game session token is validated by the server integration.
+- game-process session is validated by DeepWorld Core 0.3;
+- reconnect from the same running client succeeds;
+- manual client start without a launcher session is rejected when auth is enabled.

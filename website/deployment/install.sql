@@ -576,13 +576,19 @@ CREATE TABLE IF NOT EXISTS launcher_game_sessions (
     token_hash CHAR(64) NOT NULL,
     device_id VARCHAR(100) NOT NULL,
     username VARCHAR(32) NOT NULL,
+    connection_uuid VARCHAR(36) NULL,
+    validation_count INT UNSIGNED NOT NULL DEFAULT 0,
     expires_at DATETIME NOT NULL,
     used_at DATETIME NULL,
+    last_validated_at DATETIME NULL,
+    revoked_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_launcher_game_token (token_hash),
     KEY idx_launcher_game_user (user_id,created_at),
-    KEY idx_launcher_game_expiry (expires_at,used_at)
+    KEY idx_launcher_game_expiry (expires_at,used_at),
+    KEY idx_launcher_game_active (server_id,expires_at,revoked_at),
+    KEY idx_launcher_game_device (user_id,server_id,device_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS launcher_events (
@@ -605,5 +611,5 @@ CREATE TABLE IF NOT EXISTS launcher_events (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO schema_migrations(version,description,applied_at)
-VALUES ('1.5.0','Production Launcher API, manifest schema 2 и телеметрия',NOW())
+VALUES ('1.8.0','Launcher game authentication, reconnect sessions и DeepWorld Core 0.3',NOW())
 ON DUPLICATE KEY UPDATE description=VALUES(description);

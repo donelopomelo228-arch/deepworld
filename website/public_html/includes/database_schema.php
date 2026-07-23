@@ -146,9 +146,12 @@ function deepworld_table_statements(): array
         "CREATE TABLE IF NOT EXISTS launcher_game_sessions (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NOT NULL, server_id INT UNSIGNED NOT NULL,
             token_hash CHAR(64) NOT NULL, device_id VARCHAR(100) NOT NULL, username VARCHAR(32) NOT NULL,
-            expires_at DATETIME NOT NULL, used_at DATETIME NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            connection_uuid VARCHAR(36) NULL, validation_count INT UNSIGNED NOT NULL DEFAULT 0,
+            expires_at DATETIME NOT NULL, used_at DATETIME NULL, last_validated_at DATETIME NULL, revoked_at DATETIME NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id), UNIQUE KEY uq_launcher_game_token (token_hash),
-            KEY idx_launcher_game_user (user_id,created_at), KEY idx_launcher_game_expiry (expires_at,used_at)
+            KEY idx_launcher_game_user (user_id,created_at),
+            KEY idx_launcher_game_expiry (expires_at,used_at), KEY idx_launcher_game_active (server_id,expires_at,revoked_at), KEY idx_launcher_game_device (user_id,server_id,device_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS launcher_events (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NULL, device_id VARCHAR(100) NULL,
@@ -444,8 +447,12 @@ function deepworld_required_columns(): array
             'token_hash' => 'CHAR(64) NOT NULL',
             'device_id' => 'VARCHAR(100) NOT NULL',
             'username' => 'VARCHAR(32) NOT NULL',
+            'connection_uuid' => 'VARCHAR(36) NULL',
+            'validation_count' => 'INT UNSIGNED NOT NULL DEFAULT 0',
             'expires_at' => 'DATETIME NOT NULL',
             'used_at' => 'DATETIME NULL',
+            'last_validated_at' => 'DATETIME NULL',
+            'revoked_at' => 'DATETIME NULL',
             'created_at' => 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
         ],
         'launcher_events' => [
@@ -755,6 +762,33 @@ function deepworld_migrate_database(): array
         $result['messages'][] = 'Добавлен индекс forum_webhook_events.uq_forum_webhook_dedupe';
     }
 
+    if (db_table_exists('launcher_game_sessions', true)
+        && db_column_exists('launcher_game_sessions', 'revoked_at', true)
+        && !db_index_exists('launcher_game_sessions', 'idx_launcher_game_active', true)) {
+        db()->exec('ALTER TABLE launcher_game_sessions ADD KEY idx_launcher_game_active (server_id,expires_at,revoked_at)');
+        db_schema_cache_clear();
+        $result['messages'][] = 'Добавлен индекс launcher_game_sessions.idx_launcher_game_active';
+    }
+    if (db_table_exists('launcher_game_sessions', true)
+        && !db_index_exists('launcher_game_sessions', 'idx_launcher_game_device', true)) {
+        db()->exec('ALTER TABLE launcher_game_sessions ADD KEY idx_launcher_game_device (user_id,server_id,device_id)');
+        db_schema_cache_clear();
+        $result['messages'][] = 'Добавлен индекс launcher_game_sessions.idx_launcher_game_device';
+    }
+
+    if (db_table_exists('launcher_game_sessions', true)
+        && db_column_exists('launcher_game_sessions', 'validation_count', true)
+        && db_column_exists('launcher_game_sessions', 'revoked_at', true)) {
+        $legacySessions = db()->exec(
+            'UPDATE launcher_game_sessions
+             SET revoked_at=COALESCE(revoked_at,NOW())
+             WHERE used_at IS NOT NULL AND validation_count=0 AND revoked_at IS NULL'
+        );
+        if ($legacySessions > 0) {
+            $result['messages'][] = 'Отозваны старые одноразовые игровые сессии: ' . $legacySessions;
+        }
+    }
+
     // Перенос старых обращений в полноценную историю сообщений.
     if (db_table_exists('support_tickets', true) && db_table_exists('support_messages', true)) {
         $legacy = db()->query("SELECT t.* FROM support_tickets t WHERE NOT EXISTS (SELECT 1 FROM support_messages m WHERE m.ticket_id=t.id)")->fetchAll(PDO::FETCH_ASSOC);
@@ -785,7 +819,7 @@ function deepworld_migrate_database(): array
         $count = (int) db()->query('SELECT COUNT(*) FROM servers')->fetchColumn();
         if ($count === 0) {
             $stmt = db()->prepare('INSERT INTO servers (name, slug, tagline, description, full_description, ip_address, port, status, player_count, max_players, version, loader, loader_version, modpack_version, category, mod_count, ram_min, ram_recommended, difficulty, pvp_mode, map_size, launcher_required, is_featured, features, key_mods, progression_steps, icon, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-            $stmt->execute(['DeepWorld Industrial', 'industrial', 'Автоматизация, энергетика и масштабные производственные цепочки', 'Техническая сборка с квестовой прогрессией и авторским балансом модификаций.', 'Развивайтесь от первых механизмов до крупных автоматизированных производственных комплексов.', 'industrial.deepworld.site', 25565, 'development', 0, 80, '1.21.1', 'NeoForge', '21.1.x', '0.1 Preview', 'Технологии', 145, 6, 8, 'Средняя', 'По согласию', '20 000 × 20 000', 1, 1, "Автоматизация
+            $stmt->execute(['DeepWorld Industrial', 'industrial', 'Автоматизация, энергетика и масштабные производственные цепочки', 'Техническая сборка с квестовой прогрессией и авторским балансом модификаций.', 'Развивайтесь от первых механизмов до крупных автоматизированных производственных комплексов.', 'industrial.deepworld.site', 25565, 'development', 0, 80, '1.20.1', 'Forge', '47.4.10', '0.1.0 Alpha', 'Технологии', 145, 6, 8, 'Средняя', 'По согласию', '20 000 × 20 000', 1, 1, "Автоматизация
 Авторские рецепты
 Квестовая прогрессия", "Create
 Applied Energistics 2
@@ -827,7 +861,7 @@ FTB Quests", "Подготовьте стартовую базу.
         db()->prepare(
             'INSERT INTO schema_migrations(version,description,applied_at) VALUES(?,?,NOW())
              ON DUPLICATE KEY UPDATE description=VALUES(description)'
-        )->execute(['1.5.0', 'Production Launcher API, manifest schema 2 и телеметрия']);
+        )->execute(['1.8.0', 'Launcher game authentication, reconnect sessions и DeepWorld Core 0.3']);
     }
 
     $status = deepworld_schema_status(true);

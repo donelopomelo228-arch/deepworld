@@ -27,23 +27,48 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $activeAdmins = (int) db()->query("SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1")->fetchColumn();
                 if ($activeAdmins <= 1) throw new RuntimeException('Нельзя отключить последнего активного администратора.');
             }
-            db()->prepare('UPDATE users SET is_active=IF(is_active=1,0,1),updated_at=NOW() WHERE id=?')->execute([$targetId]);
-            if (db_table_exists('user_sessions')) db()->prepare('DELETE FROM user_sessions WHERE user_id=?')->execute([$targetId]);
-            $message = 'Статус пользователя изменён.';
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE users SET is_active=IF(is_active=1,0,1),updated_at=NOW() WHERE id=?')->execute([$targetId]);
+                user_revoke_auth_sessions($targetId);
+                $pdo->commit();
+            } catch (Throwable $transactionError) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $transactionError;
+            }
+            $message = 'Статус пользователя изменён. Все его постоянные сессии отозваны.';
             user_log_activity((int) current_user_id(), 'admin_user_toggle', 'Изменён статус пользователя ' . (string) $target['username']);
         } elseif ($action === 'update') {
             $email = mb_strtolower(trim((string) ($_POST['email'] ?? '')));
             $role = (string) ($_POST['role'] ?? 'user');
+            $isActive = !empty($_POST['is_active']) ? 1 : 0;
             if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) throw new RuntimeException('Некорректный email.');
             if (!user_role_is_valid($role)) throw new RuntimeException('Некорректная роль.');
-            if ($targetId === current_user_id() && $role !== 'admin') throw new RuntimeException('Нельзя снять роль администратора с собственного аккаунта.');
+            if ($targetId === current_user_id() && ($role !== 'admin' || $isActive !== 1)) {
+                throw new RuntimeException('Нельзя снять роль администратора или отключить собственный аккаунт.');
+            }
+            if (($target['role'] ?? '') === 'admin'
+                && (int) ($target['is_active'] ?? 0) === 1
+                && ($role !== 'admin' || $isActive !== 1)) {
+                $activeAdmins = (int) db()->query("SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1")->fetchColumn();
+                if ($activeAdmins <= 1) throw new RuntimeException('Нельзя изменить последнего активного администратора.');
+            }
             $duplicate = db()->prepare('SELECT id FROM users WHERE email=? AND id<>? LIMIT 1');
             $duplicate->execute([$email, $targetId]);
             if ($duplicate->fetchColumn()) throw new RuntimeException('Этот email уже используется другим аккаунтом.');
-            db()->prepare('UPDATE users SET email=?,role=?,is_active=?,updated_at=NOW() WHERE id=?')
-                ->execute([$email, $role, !empty($_POST['is_active']) ? 1 : 0, $targetId]);
-            if (db_table_exists('user_sessions')) db()->prepare('DELETE FROM user_sessions WHERE user_id=?')->execute([$targetId]);
-            $message = 'Данные пользователя обновлены. Его постоянные сессии завершены.';
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare('UPDATE users SET email=?,role=?,is_active=?,updated_at=NOW() WHERE id=?')
+                    ->execute([$email, $role, $isActive, $targetId]);
+                user_revoke_auth_sessions($targetId);
+                $pdo->commit();
+            } catch (Throwable $transactionError) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $transactionError;
+            }
+            $message = 'Данные пользователя обновлены. Сессии сайта, лаунчера и игры завершены.';
             user_log_activity((int) current_user_id(), 'admin_user_update', 'Обновлён пользователь ' . (string) $target['username']);
         } else {
             throw new RuntimeException('Неизвестное действие.');

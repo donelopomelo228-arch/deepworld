@@ -1,1 +1,10 @@
-{"deepworldcore.status.connected":"Связь с DeepWorld установлена","deepworldcore.status.offline":"DeepWorld API недоступен"}
+{
+  "deepworldcore.status.connected": "Связь с DeepWorld установлена",
+  "deepworldcore.status.offline": "DeepWorld API недоступен",
+  "deepworldcore.auth.checking": "Проверяем одноразовую сессию DeepWorld Launcher…",
+  "deepworldcore.auth.success": "Авторизация DeepWorld подтверждена. Добро пожаловать!",
+  "deepworldcore.auth.missing": "Лаунчер не передал игровую сессию. Перезапустите игру через DeepWorld Launcher.",
+  "deepworldcore.auth.invalid": "Игровая сессия недействительна. Запустите игру заново через DeepWorld Launcher.",
+  "deepworldcore.auth.timeout": "Время проверки сессии истекло. Попробуйте запустить игру ещё раз.",
+  "deepworldcore.auth.unavailable": "Сервис авторизации DeepWorld временно недоступен. Повторите попытку позже."
+}

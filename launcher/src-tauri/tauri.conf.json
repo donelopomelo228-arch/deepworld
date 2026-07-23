@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "DeepWorld Launcher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "site.deepworld.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -37,11 +37,17 @@
     "shortDescription": "Official DeepWorld modpack launcher",
     "longDescription": "Official launcher for DeepWorld modded Minecraft servers with automatic Java and modpack updates.",
     "copyright": "© 2026 DeepWorld",
-    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
     "windows": {
       "nsis": {
         "displayLanguageSelector": true,
-        "languages": ["Russian", "English"]
+        "languages": [
+          "Russian",
+          "English"
+        ]
       }
     }
   }

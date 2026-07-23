@@ -41,6 +41,9 @@ if ($PythonCommand) {
     finally {
         Pop-Location
     }
+
+    & $PythonCommand @PythonArgs (Join-Path $Root 'scripts\check_repository.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Repository consistency checks failed.' }
 }
 else {
     Write-Warning 'Python was not found. Industrial tests were skipped.'

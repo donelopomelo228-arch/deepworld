@@ -27,6 +27,8 @@ jobs:
       - name: Test tooling
         working-directory: industrial
         run: python -m unittest discover -s tests -v
+      - name: Repository consistency
+        run: python scripts/check_repository.py
 
   launcher-frontend:
     runs-on: ubuntu-latest

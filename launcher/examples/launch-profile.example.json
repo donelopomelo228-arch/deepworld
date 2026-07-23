@@ -11,7 +11,7 @@
   "game_args": [
     "--username", "${username}",
     "--uuid", "${uuid}",
-    "--accessToken", "${session_token}",
+    "--accessToken", "${access_token}",
     "--version", "${version_name}",
     "--gameDir", "${game_directory}",
     "--assetsDir", "${assets_root}",

@@ -27,19 +27,28 @@ try {
     db()->beginTransaction();
     db()->prepare('UPDATE users SET password_hash=?,reset_token=NULL,reset_token_expires=NULL,updated_at=NOW() WHERE id=?')
         ->execute([password_hash($new, PASSWORD_DEFAULT), $userId]);
-    if (db_table_exists('user_sessions')) db()->prepare('DELETE FROM user_sessions WHERE user_id=?')->execute([$userId]);
+    $revoked = user_revoke_auth_sessions($userId);
     db()->commit();
 
     delete_remember_cookie();
     session_regenerate_id(true);
     $_SESSION['_csrf_token'] = random_token(32);
-    user_log_activity($userId, 'security', 'Изменён пароль и завершены постоянные сессии');
+    user_log_activity(
+        $userId,
+        'security',
+        sprintf(
+            'Изменён пароль; отозваны сессии: браузер %d, лаунчер %d, игра %d',
+            $revoked['browser'],
+            $revoked['launcher'],
+            $revoked['game']
+        )
+    );
     try {
         notification_user($userId, 'security', 'Пароль аккаунта изменён', 'Пароль изменён ' . date('d.m.Y в H:i') . ' с IP ' . client_ip() . '.', '/pages/account_settings.php#settings-security', 'fa-shield-halved', 'high', null, 'password-change-' . $userId . '-' . time());
     } catch (Throwable $notificationError) {
         error_log('Password notification [' . request_id() . ']: ' . $notificationError->getMessage());
     }
-    json_success(['csrf_token' => csrf_token()], 'Пароль изменён. Другие постоянные сессии завершены.');
+    json_success(['csrf_token' => csrf_token()], 'Пароль изменён. Постоянные, launcher- и игровые сессии завершены.');
 } catch (Throwable $exception) {
     if (db()->inTransaction()) db()->rollBack();
     error_log('Password change [' . request_id() . ']: ' . $exception->getMessage());

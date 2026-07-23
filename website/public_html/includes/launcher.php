@@ -208,9 +208,36 @@ function launcher_refresh_token_pair(string $refreshToken, array $device): array
 
 function launcher_revoke_access_token(string $accessToken): void
 {
-    if ($accessToken === '' || !db_table_exists('launcher_auth_tokens')) return;
-    db()->prepare('UPDATE launcher_auth_tokens SET revoked_at=NOW() WHERE access_token_hash=?')
-        ->execute([hash_token($accessToken)]);
+    if ($accessToken === '' || !db_table_exists('launcher_auth_tokens')) {
+        return;
+    }
+
+    $tokenHash = hash_token($accessToken);
+    $stmt = db()->prepare(
+        'SELECT user_id,device_id FROM launcher_auth_tokens
+         WHERE access_token_hash=? AND revoked_at IS NULL LIMIT 1'
+    );
+    $stmt->execute([$tokenHash]);
+    $session = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('UPDATE launcher_auth_tokens SET revoked_at=NOW() WHERE access_token_hash=?')
+            ->execute([$tokenHash]);
+        if ($session && db_table_exists('launcher_game_sessions') && db_column_exists('launcher_game_sessions', 'revoked_at')) {
+            $pdo->prepare(
+                'UPDATE launcher_game_sessions SET revoked_at=NOW()
+                 WHERE user_id=? AND device_id=? AND revoked_at IS NULL'
+            )->execute([(int) $session['user_id'], (string) $session['device_id']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $exception) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $exception;
+    }
 }
 
 function launcher_manifest_storage_root(): string
