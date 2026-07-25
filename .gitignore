@@ -4,6 +4,9 @@ website/public_html/config/local.php
 .env.*
 !.env.example
 
+# Local toolchains downloaded for development
+.tools/
+
 # User uploads and runtime data
 website/public_html/uploads/avatars/*
 website/public_html/uploads/skins/*

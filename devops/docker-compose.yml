@@ -1,0 +1,65 @@
+# Local DeepWorld development stack
+# Usage: docker compose -f devops/docker-compose.yml up -d
+#
+# Website:  http://localhost:8080
+# MariaDB:  localhost:3306 (deepworld / deepworld / deepworld)
+# phpMyAdmin (profile tools): http://localhost:8081
+#
+# Invision Community is NOT included — install separately when licensed
+# and point FORUM_* settings in local.php at it.
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: deepworld-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: deepworld
+      MYSQL_USER: deepworld
+      MYSQL_PASSWORD: deepworld
+    ports:
+      - "3306:3306"
+    volumes:
+      - deepworld_db_data:/var/lib/mysql
+      - ../website/deployment/install.sql:/docker-entrypoint-initdb.d/01-install.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ./php
+      dockerfile: Dockerfile
+    image: deepworld-web:local
+    container_name: deepworld-web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    volumes:
+      - ../website/public_html:/var/www/html
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  phpmyadmin:
+    profiles: ["tools"]
+    image: phpmyadmin:5
+    container_name: deepworld-pma
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: deepworld
+      PMA_PASSWORD: deepworld
+
+volumes:
+  deepworld_db_data:
