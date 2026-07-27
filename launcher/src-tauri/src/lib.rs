@@ -1,14 +1,15 @@
 use flate2::read::GzDecoder;
 use futures_util::{stream, StreamExt};
 use reqwest::{header::RANGE, Client};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
     env,
     fs,
-    io::{Read, Write},
+    io::{Read},
+    net::ToSocketAddrs,
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -27,6 +28,27 @@ const MAX_ACCOUNTS: usize = 5;
 const MAX_API_RESPONSE: u64 = 12 * 1024 * 1024;
 const MAX_MANIFEST_FILES: usize = 150_000;
 const MAX_LOG_BYTES: usize = 2_000_000;
+
+/// PHP json_encode превращает пустой assoc-array в `[]`, а не `{}`.
+fn deserialize_string_map<'de, D, T>(deserializer: D) -> Result<BTreeMap<String, T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    match value {
+        Value::Null => Ok(BTreeMap::new()),
+        Value::Array(items) if items.is_empty() => Ok(BTreeMap::new()),
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, item)| Ok((key, T::deserialize(item).map_err(serde::de::Error::custom)?)))
+            .collect(),
+        other => Err(serde::de::Error::custom(format!(
+            "expected map, got {}",
+            other
+        ))),
+    }
+}
 
 #[derive(Default)]
 struct LauncherState {
@@ -123,7 +145,7 @@ impl Default for LauncherSettings {
             auto_repair: true,
             auto_update: true,
             show_game_console: false,
-            download_threads: 4,
+            download_threads: 6,
             download_limit_mbps: 0,
         }
     }
@@ -158,7 +180,7 @@ struct JavaDefinition {
     major: u32,
     #[serde(default)]
     vendor: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_map")]
     packages: BTreeMap<String, RuntimePackage>,
 }
 
@@ -178,7 +200,7 @@ struct LaunchDefinition {
     working_directory: String,
     #[serde(default)]
     natives_directory: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_string_map")]
     environment: BTreeMap<String, String>,
 }
 
@@ -375,6 +397,61 @@ fn hash_file(path: &Path) -> Result<String, String> {
     Ok(hex::encode(hasher.finalize()))
 }
 
+/// Skip SHA when size already mismatches — much faster install/repair scans.
+fn file_matches(path: &Path, expected_sha: &str, expected_size: u64) -> Result<bool, String> {
+    let meta = match fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.to_string()),
+    };
+    if meta.len() != expected_size {
+        return Ok(false);
+    }
+    Ok(hash_file(path)?.eq_ignore_ascii_case(expected_sha))
+}
+
+fn http_client(timeout: Duration, pool: usize) -> Result<Client, String> {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(12))
+        .timeout(timeout)
+        .pool_max_idle_per_host(pool.max(2))
+        .tcp_nodelay(true)
+        // Never inherit a broken desktop HTTP proxy (GNOME/manual 127.0.0.1:…, etc.).
+        .no_proxy()
+        .user_agent(format!("DeepWorld-Launcher/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+/// WebKitGTK on Linux often crashes instantly under Wayland/NVIDIA/dmabuf.
+/// Also ignore a broken system HTTP proxy (common cause of instant UI death).
+/// Call before the Tauri/WebView runtime starts.
+pub fn apply_linux_webview_env() {
+    #[cfg(target_os = "linux")]
+    {
+        // Force these — empty-check is wrong when a broken system value is already set.
+        env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        // GNOME "manual" proxy to a dead 127.0.0.1 port makes WebKit fail to load the UI.
+        env::set_var("GIO_USE_PROXY_RESOLVER", "dummy");
+        env::set_var("NO_PROXY", "*");
+        env::set_var("no_proxy", "*");
+        for key in [
+            "http_proxy",
+            "https_proxy",
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "all_proxy",
+            "ALL_PROXY",
+        ] {
+            env::remove_var(key);
+        }
+        // Always prefer X11 for the WebView — Wayland + WebKitGTK is unstable here.
+        env::set_var("GDK_BACKEND", "x11");
+        // Keep WAYLAND_DISPLAY for other toolkits, but GDK is forced to X11 above.
+    }
+}
+
 fn validate_hash(value: &str) -> bool {
     value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -415,7 +492,7 @@ fn normalize_settings(app: &AppHandle, mut settings: LauncherSettings) -> Result
     let total_mb = (system.total_memory() / 1024 / 1024).max(4096);
     let max_memory = ((total_mb as f64 * 0.8) as u32).clamp(4096, 65536);
     settings.memory_mb = settings.memory_mb.clamp(2048, max_memory);
-    settings.download_threads = settings.download_threads.clamp(1, 8);
+    settings.download_threads = settings.download_threads.clamp(1, 16);
     settings.download_limit_mbps = settings.download_limit_mbps.min(1000);
     settings.java_path = settings.java_path.trim().to_string();
     settings.game_root = settings.game_root.trim().to_string();
@@ -439,6 +516,10 @@ fn modpacks_root(app: &AppHandle) -> Result<PathBuf, String> {
 
 fn accounts_index_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(config_dir(app)?.join("accounts.json"))
+}
+
+fn account_fallback_path(app: &AppHandle, user_id: u64) -> Result<PathBuf, String> {
+    Ok(config_dir(app)?.join(format!("account-{user_id}.json")))
 }
 
 fn read_account_index(app: &AppHandle) -> Result<Vec<AccountSummary>, String> {
@@ -475,6 +556,50 @@ fn validate_manifest(manifest: &ModpackManifest) -> Result<(), String> {
         safe_join(Path::new("."), &package.executable)?;
     }
     Ok(())
+}
+
+fn is_vanilla_minecraft_version_jar(item: &str) -> bool {
+    let lower = item.replace('\\', "/").to_lowercase();
+    if !(lower.starts_with("versions/") && lower.ends_with(".jar")) {
+        return false;
+    }
+    // Keep Forge/NeoForge version jars if present; drop bare MC jars like versions/1.20.1/1.20.1.jar.
+    !lower.contains("forge") && !lower.contains("neoforge")
+}
+
+fn resolve_minecraft_version_name(pack_dir: &Path, manifest: &ModpackManifest) -> String {
+    let versions_dir = pack_dir.join("versions");
+    if let Ok(entries) = fs::read_dir(&versions_dir) {
+        let mut names: Vec<String> = entries
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort_by_key(|name| {
+            let lower = name.to_lowercase();
+            if lower.contains("neoforge") {
+                0
+            } else if lower.contains("forge") {
+                1
+            } else {
+                2
+            }
+        });
+        if let Some(name) = names.into_iter().next() {
+            return name;
+        }
+    }
+    for item in &manifest.launch.classpath {
+        let lower = item.replace('\\', "/").to_lowercase();
+        if let Some(rest) = lower.strip_prefix("versions/") {
+            if let Some(folder) = rest.split('/').next() {
+                if !folder.is_empty() {
+                    return folder.to_string();
+                }
+            }
+        }
+    }
+    manifest.version.clone()
 }
 
 fn emit_progress(app: &AppHandle, progress: InstallProgress) {
@@ -675,6 +800,85 @@ fn normalize_java_executable(value: &str) -> PathBuf {
     path
 }
 
+fn native_jar_suffix() -> &'static str {
+    match env::consts::OS {
+        "windows" => "natives-windows",
+        "macos" => "natives-macos",
+        _ => "natives-linux",
+    }
+}
+
+fn ensure_natives_extracted(pack_dir: &Path, natives_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(natives_dir).map_err(|e| e.to_string())?;
+    let marker = natives_dir.join(".extracted");
+    let has_libs = fs::read_dir(natives_dir)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .any(|entry| {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            name.ends_with(".so") || name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".jnilib")
+        });
+    if has_libs && marker.exists() {
+        return Ok(());
+    }
+
+    let suffix = native_jar_suffix();
+    let libraries = pack_dir.join("libraries");
+    let mut extracted = 0usize;
+    let mut stack = vec![libraries];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue; };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("").to_lowercase();
+            if !name.ends_with(".jar") || !name.contains(suffix) {
+                continue;
+            }
+            let file = fs::File::open(&path).map_err(|e| format!("Не удалось открыть {}: {e}", path.display()))?;
+            let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Повреждён native-архив {}: {e}", path.display()))?;
+            for index in 0..archive.len() {
+                let mut item = archive.by_index(index).map_err(|e| e.to_string())?;
+                let Some(relative) = item.enclosed_name().map(|path| path.to_owned()) else { continue; };
+                if item.is_dir() {
+                    continue;
+                }
+                let file_name = relative.file_name().and_then(|value| value.to_str()).unwrap_or("").to_lowercase();
+                if !(file_name.ends_with(".so")
+                    || file_name.ends_with(".dll")
+                    || file_name.ends_with(".dylib")
+                    || file_name.ends_with(".jnilib"))
+                {
+                    continue;
+                }
+                let output = natives_dir.join(relative.file_name().unwrap());
+                let mut out = fs::File::create(&output).map_err(|e| e.to_string())?;
+                std::io::copy(&mut item, &mut out).map_err(|e| e.to_string())?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&output, fs::Permissions::from_mode(0o755));
+                }
+                extracted += 1;
+            }
+        }
+    }
+    if extracted == 0 && !has_libs {
+        return Err(format!(
+            "Не найдены native-библиотеки для {}. Переустановите клиент сервера.",
+            launcher_platform()
+        ));
+    }
+    write_json(&marker, &serde_json::json!({
+        "platform": launcher_platform(),
+        "extracted": extracted.max(if has_libs { 1 } else { 0 }),
+    }))?;
+    Ok(())
+}
+
 fn inspect_java(path: &Path, required_major: u32, source: &str) -> JavaStatus {
     let mut result = JavaStatus {
         available: false, path: path.to_string_lossy().into_owned(), source: source.into(), version: String::new(),
@@ -708,6 +912,47 @@ fn bundled_java_status(app: &AppHandle, required_major: u32) -> Option<JavaStatu
     Some(inspect_java(Path::new(&metadata.executable), required_major, "bundled"))
 }
 
+fn discover_system_java(required_major: u32) -> Option<JavaStatus> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    candidates.push(normalize_java_executable("java"));
+    if let Ok(home) = env::var("JAVA_HOME") {
+        let home = home.trim();
+        if !home.is_empty() {
+            candidates.push(normalize_java_executable(home));
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        for pattern in [
+            "/usr/lib/jvm/java-17-openjdk/bin/java",
+            "/usr/lib/jvm/java-17-openjdk-amd64/bin/java",
+            "/usr/lib/jvm/temurin-17-jdk-amd64/bin/java",
+            "/usr/lib/jvm/jdk-17/bin/java",
+            "/usr/lib/jvm/jre-17/bin/java",
+        ] {
+            candidates.push(PathBuf::from(pattern));
+        }
+        if let Ok(entries) = fs::read_dir("/usr/lib/jvm") {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                if name.contains("17") {
+                    candidates.push(entry.path().join("bin").join("java"));
+                }
+            }
+        }
+    }
+    for path in candidates {
+        if path.as_os_str() != "java" && !path.exists() {
+            continue;
+        }
+        let status = inspect_java(&path, required_major, "system");
+        if status.compatible {
+            return Some(status);
+        }
+    }
+    None
+}
+
 async fn ensure_java(
     app: &AppHandle,
     manifest: &ModpackManifest,
@@ -724,18 +969,19 @@ async fn ensure_java(
     if let Some(status) = bundled_java_status(app, required) {
         if status.compatible { return Ok(status); }
     }
-    let system_path = normalize_java_executable("java");
-    let system_status = inspect_java(&system_path, required, "system");
-    if system_status.compatible { return Ok(system_status); }
+    if let Some(status) = discover_system_java(required) {
+        return Ok(status);
+    }
 
     let package = manifest.java.packages.get(&launcher_platform())
-        .ok_or_else(|| format!("Для платформы {} не опубликован пакет Java {required}.", launcher_platform()))?
-        .clone();
-    let runtime_dir = runtimes_root(app)?.join(format!("java-{required}-{}", launcher_platform()));
+        .ok_or_else(|| format!(
+            "Не найдена Java {required} и для платформы {} не опубликован пакет runtime. Укажите путь к java в настройках лаунчера.",
+            launcher_platform()
+        ))?
+        .clone();    let runtime_dir = runtimes_root(app)?.join(format!("java-{required}-{}", launcher_platform()));
     let archive_path = runtimes_root(app)?.join(format!("java-{required}-{}.{}", launcher_platform(), package.archive.replace('.', "_")));
     emit_progress(app, progress_payload(&manifest.slug, "runtime", &package.executable, 0, 1, 0, package.size, progress_started, &format!("Устанавливаем Java {required}…")));
-    let client = Client::builder().connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(900))
-        .user_agent(format!("DeepWorld-Launcher/{}", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())?;
+    let client = http_client(Duration::from_secs(900), 4)?;
     let processed = Arc::new(AtomicU64::new(0));
     let processed_clone = processed.clone();
     let app_clone = app.clone();
@@ -780,6 +1026,72 @@ fn replace_placeholders(value: &str, replacements: &BTreeMap<&str, String>) -> S
     replacements.iter().fold(value.to_string(), |text, (key, replacement)| text.replace(*key, replacement))
 }
 
+/// Minecraft 1.20+ dropped `--server`/`--port` (they are logged as "Completely ignored arguments").
+/// Use `--quickPlayMultiplayer host[:port]` so Play joins the DeepWorld server immediately.
+fn inject_quick_play_multiplayer(game_args: &mut Vec<String>, host: &str, port: u16) {
+    let host = host.trim();
+    if host.is_empty() {
+        return;
+    }
+    let mut cleaned = Vec::with_capacity(game_args.len());
+    let mut skip_value = false;
+    for arg in game_args.drain(..) {
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        match arg.as_str() {
+            "--server" | "--port" | "--quickPlayMultiplayer" => {
+                skip_value = true;
+            }
+            _ => cleaned.push(arg),
+        }
+    }
+    *game_args = cleaned;
+    let address = if port == 25565 {
+        host.to_string()
+    } else {
+        format!("{host}:{port}")
+    };
+    game_args.push("--quickPlayMultiplayer".into());
+    game_args.push(address);
+}
+
+/// Prefer a join host that actually resolves. Catalog still advertises industrial./play.deepworld.site,
+/// but those DNS records do not exist yet while the dedicated server runs locally on :25565.
+fn resolve_join_host(host: &str, port: u16) -> String {
+    let host = host.trim();
+    if host.is_empty() {
+        return "127.0.0.1".into();
+    }
+    let candidates = [
+        host.to_string(),
+        "127.0.0.1".into(),
+        "localhost".into(),
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    for candidate in candidates {
+        if !seen.insert(candidate.clone()) {
+            continue;
+        }
+        let endpoint = format!("{candidate}:{port}");
+        let resolved = endpoint
+            .to_socket_addrs()
+            .ok()
+            .map(|mut addrs| addrs.next().is_some())
+            .unwrap_or(false);
+        if resolved {
+            if candidate != host {
+                eprintln!(
+                    "[deepworld] join host `{host}` did not resolve; using `{candidate}` instead"
+                );
+            }
+            return candidate;
+        }
+    }
+    host.to_string()
+}
+
 fn installed_info_path(app: &AppHandle, slug: &str) -> Result<PathBuf, String> {
     Ok(safe_join(&modpacks_root(app)?, slug)?.join("installed.json"))
 }
@@ -791,17 +1103,24 @@ fn latest_log_path(app: &AppHandle, slug: &str) -> Result<PathBuf, String> {
 #[tauri::command]
 async fn api_request(method: String, path: String, token: Option<String>, body: Option<Value>) -> Result<ApiResponse, String> {
     let url = api_url(&path)?;
-    let client = Client::builder().connect_timeout(Duration::from_secs(10)).timeout(Duration::from_secs(45))
-        .user_agent(format!("DeepWorld-Launcher/{} ({})", env!("CARGO_PKG_VERSION"), launcher_platform()))
-        .build().map_err(|e| e.to_string())?;
+    let client = http_client(Duration::from_secs(45), 4)?;
     let mut request = match method.to_uppercase().as_str() {
-        "GET" => client.get(url),
-        "POST" => client.post(url),
+        "GET" => client.get(&url),
+        "POST" => client.post(&url),
         _ => return Err("Метод API не разрешён.".into()),
     };
-    if let Some(value) = token.filter(|value| !value.is_empty()) { request = request.bearer_auth(value); }
+    if let Some(value) = token.filter(|value| !value.is_empty()) {
+        // Дублируем токен: на части хостингов (Timeweb) Authorization до PHP не доходит.
+        request = request
+            .bearer_auth(&value)
+            .header("X-DeepWorld-Authorization", format!("Bearer {value}"));
+    }
     if let Some(value) = body { request = request.json(&value); }
-    let response = request.send().await.map_err(|e| format!("Не удалось подключиться к DeepWorld: {e}"))?;
+    let response = request.send().await.map_err(|e| {
+        format!(
+            "Не удалось подключиться к DeepWorld ({url}). Проверьте интернет и отключите системный прокси. Детали: {e}"
+        )
+    })?;
     if response.content_length().unwrap_or(0) > MAX_API_RESPONSE { return Err("Ответ API слишком большой.".into()); }
     let status = response.status().as_u16();
     let bytes = response.bytes().await.map_err(|e| e.to_string())?;
@@ -853,29 +1172,46 @@ fn list_accounts(app: AppHandle) -> Result<Vec<AccountSummary>, String> { read_a
 #[tauri::command]
 fn save_account(app: AppHandle, account: StoredAccount) -> Result<(), String> {
     let key = format!("account:{}", account.user.id);
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key).map_err(|e| format!("Защищённое хранилище недоступно: {e}"))?;
-    entry.set_password(&serde_json::to_string(&account).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let serialized = serde_json::to_string(&account).map_err(|e| e.to_string())?;
+    // Best effort: keyring may be unavailable/locked on some Linux setups.
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &key) {
+        let _ = entry.set_password(&serialized);
+    }
+    write_json(&account_fallback_path(&app, account.user.id)?, &account)?;
     let mut index = read_account_index(&app)?;
     index.retain(|item| item.user_id != account.user.id);
     index.insert(0, AccountSummary { user_id: account.user.id, username: account.user.username.clone(), avatar_url: account.user.avatar_url.clone() });
     if index.len() > MAX_ACCOUNTS {
         for removed in index.drain(MAX_ACCOUNTS..) {
             if let Ok(old_entry) = keyring::Entry::new(KEYRING_SERVICE, &format!("account:{}", removed.user_id)) { let _ = old_entry.delete_credential(); }
+            let _ = fs::remove_file(account_fallback_path(&app, removed.user_id)?);
         }
     }
     write_json(&accounts_index_path(&app)?, &index)
 }
 
 #[tauri::command]
-fn load_account(user_id: u64) -> Result<StoredAccount, String> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &format!("account:{user_id}")).map_err(|e| e.to_string())?;
-    let secret = entry.get_password().map_err(|_| "Сессия аккаунта не найдена.".to_string())?;
-    serde_json::from_str(&secret).map_err(|e| e.to_string())
+fn load_account(app: AppHandle, user_id: u64) -> Result<StoredAccount, String> {
+    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &format!("account:{user_id}")) {
+        if let Ok(secret) = entry.get_password() {
+            if let Ok(account) = serde_json::from_str::<StoredAccount>(&secret) {
+                // Sync fallback copy to keep startup resilient when keyring flakes later.
+                let _ = write_json(&account_fallback_path(&app, user_id)?, &account);
+                return Ok(account);
+            }
+        }
+    }
+    let fallback = account_fallback_path(&app, user_id)?;
+    if fallback.exists() {
+        return read_json(&fallback);
+    }
+    Err("Сессия аккаунта не найдена.".to_string())
 }
 
 #[tauri::command]
 fn remove_account(app: AppHandle, user_id: u64) -> Result<(), String> {
     if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, &format!("account:{user_id}")) { let _ = entry.delete_credential(); }
+    let _ = fs::remove_file(account_fallback_path(&app, user_id)?);
     let mut index = read_account_index(&app)?;
     index.retain(|item| item.user_id != user_id);
     write_json(&accounts_index_path(&app)?, &index)
@@ -927,26 +1263,68 @@ async fn install_modpack_inner(app: &AppHandle, manifest: &ModpackManifest, canc
     fs::create_dir_all(&pack_dir).map_err(|e| e.to_string())?;
     let total_files = manifest.files.len();
     let total_bytes = manifest.files.iter().map(|item| item.size).sum::<u64>().max(manifest.total_size);
-    let client = Client::builder().connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(900))
-        .user_agent(format!("DeepWorld-Launcher/{}", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())?;
-    let mut to_download = Vec::new();
+    let threads = settings.download_threads.max(1);
+    let client = http_client(Duration::from_secs(900), threads)?;
     let verified_bytes = Arc::new(AtomicU64::new(0));
     let verified_files = Arc::new(AtomicUsize::new(0));
-    for item in &manifest.files {
-        if cancel.load(Ordering::Relaxed) { return Err("Операция отменена пользователем.".into()); }
-        let target = safe_join(&pack_dir, &item.path)?;
-        emit_progress(app, progress_payload(&manifest.slug, "checking", &item.path, verified_files.load(Ordering::Relaxed), total_files, verified_bytes.load(Ordering::Relaxed), total_bytes, started, "Проверяем файлы сборки…"));
-        if target.exists() && hash_file(&target)?.eq_ignore_ascii_case(&item.sha256) {
-            verified_files.fetch_add(1, Ordering::Relaxed);
-            verified_bytes.fetch_add(item.size, Ordering::Relaxed);
-        } else {
-            to_download.push(item.clone());
+    let last_check_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
+
+    emit_progress(app, progress_payload(&manifest.slug, "checking", "", 0, total_files, 0, total_bytes, started, "Проверяем файлы сборки…"));
+
+    let check_results = stream::iter(manifest.files.iter().cloned().map(|item| {
+        let pack_dir = pack_dir.clone();
+        let cancel = cancel.clone();
+        let verified_bytes = verified_bytes.clone();
+        let verified_files = verified_files.clone();
+        let last_check_emit = last_check_emit.clone();
+        let app = app.clone();
+        let slug = manifest.slug.clone();
+        async move {
+            if cancel.load(Ordering::Relaxed) {
+                return Err("Операция отменена пользователем.".into());
+            }
+            let target = safe_join(&pack_dir, &item.path)?;
+            let item_for_hash = item.clone();
+            let matched = tokio::task::spawn_blocking(move || {
+                file_matches(&target, &item_for_hash.sha256, item_for_hash.size)
+            }).await.map_err(|e| e.to_string())??;
+            if matched {
+                verified_files.fetch_add(1, Ordering::Relaxed);
+                verified_bytes.fetch_add(item.size, Ordering::Relaxed);
+                let should_emit = {
+                    let mut last = last_check_emit.lock().map_err(|e| e.to_string())?;
+                    if last.elapsed() >= Duration::from_millis(120) {
+                        *last = Instant::now();
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_emit {
+                    emit_progress(&app, progress_payload(
+                        &slug, "checking", &item.path,
+                        verified_files.load(Ordering::Relaxed), total_files,
+                        verified_bytes.load(Ordering::Relaxed), total_bytes,
+                        started, "Проверяем файлы сборки…",
+                    ));
+                }
+                Ok::<Option<ManifestFile>, String>(None)
+            } else {
+                Ok(Some(item))
+            }
+        }
+    })).buffer_unordered((threads * 2).clamp(4, 32)).collect::<Vec<_>>().await;
+
+    let mut to_download = Vec::new();
+    for result in check_results {
+        if let Some(item) = result? {
+            to_download.push(item);
         }
     }
 
     let download_bytes = verified_bytes.clone();
     let completed = verified_files.clone();
-    let threads = settings.download_threads;
+    let downloaded = Arc::new(Mutex::new(Vec::<ManifestFile>::new()));
     let results = stream::iter(to_download.into_iter().map(|item| {
         let app = app.clone();
         let client = client.clone();
@@ -954,6 +1332,7 @@ async fn install_modpack_inner(app: &AppHandle, manifest: &ModpackManifest, canc
         let cancel = cancel.clone();
         let processed = download_bytes.clone();
         let completed = completed.clone();
+        let downloaded = downloaded.clone();
         let slug = manifest.slug.clone();
         let limit = settings.download_limit_mbps;
         async move {
@@ -980,18 +1359,31 @@ async fn install_modpack_inner(app: &AppHandle, manifest: &ModpackManifest, canc
             let added = processed.load(Ordering::Relaxed).saturating_sub(before);
             if added < item.size { processed.fetch_add(item.size - added, Ordering::Relaxed); }
             completed.fetch_add(1, Ordering::Relaxed);
+            downloaded.lock().map_err(|e| e.to_string())?.push(item);
             Ok::<(), String>(())
         }
     })).buffer_unordered(threads).collect::<Vec<_>>().await;
     for result in results { result?; }
 
     if cancel.load(Ordering::Relaxed) { return Err("Операция отменена пользователем.".into()); }
-    emit_progress(app, progress_payload(&manifest.slug, "verifying", "", total_files, total_files, total_bytes, total_bytes, started, "Проверяем контрольные суммы…"));
-    for item in &manifest.files {
-        let target = safe_join(&pack_dir, &item.path)?;
-        if !target.exists() || !hash_file(&target)?.eq_ignore_ascii_case(&item.sha256) {
-            return Err(format!("Не удалось проверить файл {}.", item.path));
-        }
+
+    // download_verified already checked SHA — only re-check what we just wrote.
+    let downloaded_files = std::mem::take(&mut *downloaded.lock().map_err(|e| e.to_string())?);
+    if !downloaded_files.is_empty() {
+        emit_progress(app, progress_payload(&manifest.slug, "verifying", "", total_files, total_files, total_bytes, total_bytes, started, "Проверяем загруженные файлы…"));
+        let verify_results = stream::iter(downloaded_files.into_iter().map(|item| {
+            let pack_dir = pack_dir.clone();
+            async move {
+                let target = safe_join(&pack_dir, &item.path)?;
+                let ok = tokio::task::spawn_blocking(move || file_matches(&target, &item.sha256, item.size))
+                    .await.map_err(|e| e.to_string())??;
+                if !ok {
+                    return Err(format!("Не удалось проверить файл {}.", item.path));
+                }
+                Ok::<(), String>(())
+            }
+        })).buffer_unordered((threads * 2).clamp(4, 32)).collect::<Vec<_>>().await;
+        for result in verify_results { result?; }
     }
 
     emit_progress(app, progress_payload(&manifest.slug, "cleaning", "", total_files, total_files, total_bytes, total_bytes, started, "Удаляем устаревшие файлы…"));
@@ -1032,8 +1424,11 @@ fn verify_modpack(app: AppHandle, manifest: ModpackManifest) -> Result<VerifyRes
     let mut corrupted = 0;
     for item in &manifest.files {
         let target = safe_join(&pack_dir, &item.path)?;
-        if !target.exists() { missing += 1; }
-        else if !hash_file(&target)?.eq_ignore_ascii_case(&item.sha256) { corrupted += 1; }
+        if !target.exists() {
+            missing += 1;
+        } else if !file_matches(&target, &item.sha256, item.size)? {
+            corrupted += 1;
+        }
     }
     Ok(VerifyResult { valid: missing + corrupted == 0, changed_files: missing + corrupted, missing_files: missing, corrupted_files: corrupted })
 }
@@ -1051,6 +1446,20 @@ fn installed_modpacks(app: AppHandle) -> Result<BTreeMap<String, InstalledEntry>
         }
     }
     Ok(result)
+}
+
+#[tauri::command]
+fn relocate_modpack(app: AppHandle, from_slug: String, to_slug: String) -> Result<(), String> {
+    if from_slug == to_slug { return Ok(()); }
+    let root = modpacks_root(&app)?;
+    let from = safe_join(&root, &from_slug)?;
+    let to = safe_join(&root, &to_slug)?;
+    if !from.exists() { return Ok(()); }
+    if to.exists() {
+        return Err(format!("Каталог клиента «{to_slug}» уже существует."));
+    }
+    fs::rename(&from, &to).map_err(|e| format!("Не удалось перенести клиент {from_slug} → {to_slug}: {e}"))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1078,6 +1487,7 @@ async fn launch_modpack(
     minimize_on_launch: bool,
     show_console: bool,
 ) -> Result<GameStatusEvent, String> {
+    let _ = show_console;
     {
         let games = state.running_games.lock().map_err(|_| "Ошибка состояния игры.")?;
         if games.contains_key(&slug) { return Err("Эта сборка уже запущена.".into()); }
@@ -1101,13 +1511,24 @@ async fn launch_modpack(
     let java = ensure_java(&app, &manifest, java_path, cancel, Instant::now()).await?;
     if !java.compatible { return Err(format!("Требуется Java {}.", manifest.java.major)); }
     let natives = if manifest.launch.natives_directory.is_empty() { pack_dir.join("natives") } else { safe_join(&pack_dir, &manifest.launch.natives_directory)? };
-    fs::create_dir_all(&natives).map_err(|e| e.to_string())?;
-    let classpath_paths: Result<Vec<PathBuf>, String> = manifest.launch.classpath.iter().map(|item| safe_join(&pack_dir, item)).collect();
+    ensure_natives_extracted(&pack_dir, &natives)?;
+    let mut classpath_entries = manifest.launch.classpath.clone();
+    // Forge/NeoForge load the patched client via libraryDirectory (client-*-srg/extra +
+    // forge-*-client). A vanilla versions/<mc>/<mc>.jar on -cp becomes automatic module
+    // `_1._20._1` and clashes with module `minecraft` → ResolutionException at launch.
+    let is_mod_loader = manifest.launch.main_class.to_lowercase().contains("bootstraplauncher");
+    if is_mod_loader {
+        classpath_entries.retain(|item| !is_vanilla_minecraft_version_jar(item));
+    }
+    let classpath_paths: Result<Vec<PathBuf>, String> = classpath_entries.iter().map(|item| safe_join(&pack_dir, item)).collect();
     let classpath = env::join_paths(classpath_paths?).map_err(|e| e.to_string())?;
     let work_dir = safe_join(&pack_dir, &manifest.launch.working_directory)?;
     fs::create_dir_all(&work_dir).map_err(|e| e.to_string())?;
     let log_path = latest_log_path(&app, &slug)?;
-    let stdout_file = fs::File::create(&log_path).map_err(|e| e.to_string())?;
+    if let Some(parent) = log_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать каталог логов: {e}"))?;
+    }
+    let stdout_file = fs::File::create(&log_path).map_err(|e| format!("Не удалось создать журнал запуска {}: {e}", log_path.display()))?;
     let stderr_file = stdout_file.try_clone().map_err(|e| e.to_string())?;
     let mut replacements = BTreeMap::new();
     replacements.insert("${username}", username.clone());
@@ -1120,9 +1541,11 @@ async fn launch_modpack(
     replacements.insert("${game_directory}", pack_dir.to_string_lossy().into_owned());
     replacements.insert("${assets_root}", pack_dir.join("assets").to_string_lossy().into_owned());
     replacements.insert("${natives_directory}", natives.to_string_lossy().into_owned());
-    replacements.insert("${server_host}", server_host);
+    let join_host = resolve_join_host(&server_host, server_port);
+    replacements.insert("${server_host}", join_host.clone());
     replacements.insert("${server_port}", server_port.to_string());
-    replacements.insert("${version_name}", manifest.version.clone());
+    // Forge ignoreList expects the loader version id (e.g. 1.20.1-forge-47.4.10), not the pack semver.
+    replacements.insert("${version_name}", resolve_minecraft_version_name(&pack_dir, &manifest));
     replacements.insert("${launcher_name}", "DeepWorld Launcher".into());
     replacements.insert("${launcher_version}", env!("CARGO_PKG_VERSION").into());
 
@@ -1137,7 +1560,18 @@ async fn launch_modpack(
     if !has_natives { command.arg(format!("-Djava.library.path={}", natives.to_string_lossy())); }
     if !manifest.launch.classpath.is_empty() { command.arg("-cp").arg(classpath); }
     command.arg(&manifest.launch.main_class);
-    for arg in &manifest.launch.game_args { command.arg(replace_placeholders(arg, &replacements)); }
+    let mut game_args: Vec<String> = manifest
+        .launch
+        .game_args
+        .iter()
+        .map(|arg| replace_placeholders(arg, &replacements))
+        .collect();
+    // Minecraft 1.20+ ignores legacy --server/--port ("Completely ignored arguments").
+    // Auto-connect uses --quickPlayMultiplayer host[:port].
+    inject_quick_play_multiplayer(&mut game_args, &join_host, server_port);
+    for arg in game_args {
+        command.arg(arg);
+    }
     for (key, value) in &manifest.launch.environment { command.env(key, replace_placeholders(value, &replacements)); }
     command.env("DEEPWORLD_SESSION_TOKEN", session_token);
     command.env("DEEPWORLD_SERVER_SLUG", &slug);
@@ -1249,8 +1683,7 @@ async fn download_launcher_update(app: AppHandle, release: LauncherRelease) -> R
     let directory = app.path().download_dir().unwrap_or_else(|_| env::temp_dir());
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let target = directory.join(filename);
-    let client = Client::builder().connect_timeout(Duration::from_secs(12)).timeout(Duration::from_secs(1800))
-        .user_agent(format!("DeepWorld-Launcher/{}", env!("CARGO_PKG_VERSION"))).build().map_err(|e| e.to_string())?;
+    let client = http_client(Duration::from_secs(1800), 4)?;
     let app_clone = app.clone();
     let total = release.size;
     let progress = Arc::new(AtomicU64::new(0));
@@ -1266,6 +1699,7 @@ async fn download_launcher_update(app: AppHandle, release: LauncherRelease) -> R
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    apply_linux_webview_env();
     tauri::Builder::default()
         .manage(LauncherState::default())
         .plugin(tauri_plugin_opener::init())
@@ -1284,6 +1718,7 @@ pub fn run() {
             cancel_modpack_operation,
             verify_modpack,
             installed_modpacks,
+            relocate_modpack,
             remove_modpack,
             launch_modpack,
             running_games,

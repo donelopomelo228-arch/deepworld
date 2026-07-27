@@ -28,11 +28,11 @@ export function SettingsModal(props: Props) {
         </nav>
         <div className="settings-content">
           {tab === 'general' && <>
-            <label><span>Канал модпаков</span><select value={props.settings.channel} onChange={(event) => patch({ channel: event.target.value as LauncherSettings['channel'] })}><option value="stable">Stable — рекомендуется</option><option value="beta">Beta — тестовые версии</option><option value="alpha">Alpha — разработка</option></select></label>
-            <label><span>Каталог модпаков</span><div className="input-action"><input value={props.settings.game_root} onChange={(event) => patch({ game_root: event.target.value })} placeholder="Автоматический каталог" /><button onClick={props.onOpenGameRoot} type="button">Открыть</button></div></label>
+            <label><span>Канал клиентов серверов</span><select value={props.settings.channel} onChange={(event) => patch({ channel: event.target.value as LauncherSettings['channel'] })}><option value="stable">Stable — рекомендуется</option><option value="beta">Beta — тестовые версии</option><option value="alpha">Alpha — разработка</option></select></label>
+            <label><span>Папка клиентов</span><div className="input-action"><input value={props.settings.game_root} onChange={(event) => patch({ game_root: event.target.value })} placeholder="Автоматический каталог" /><button onClick={props.onOpenGameRoot} type="button">Открыть</button></div></label>
             <div className="switch-list">
               <label className="switch-row"><input type="checkbox" checked={props.settings.auto_update} onChange={(event) => patch({ auto_update: event.target.checked })}/><span><strong>Проверять обновления лаунчера</strong><small>Показывать новую версию при запуске</small></span></label>
-              <label className="switch-row"><input type="checkbox" checked={props.settings.auto_repair} onChange={(event) => patch({ auto_repair: event.target.checked })}/><span><strong>Проверять сборку перед запуском</strong><small>Повреждённые файлы будут восстановлены</small></span></label>
+              <label className="switch-row"><input type="checkbox" checked={props.settings.auto_repair} onChange={(event) => patch({ auto_repair: event.target.checked })}/><span><strong>Проверять клиент перед запуском</strong><small>Повреждённые файлы будут восстановлены</small></span></label>
               <label className="switch-row"><input type="checkbox" checked={props.settings.minimize_on_launch} onChange={(event) => patch({ minimize_on_launch: event.target.checked })}/><span><strong>Скрывать лаунчер после запуска</strong><small>Окно вернётся после закрытия Minecraft</small></span></label>
               <label className="switch-row"><input type="checkbox" checked={props.settings.show_game_console} onChange={(event) => patch({ show_game_console: event.target.checked })}/><span><strong>Показывать игровой журнал</strong><small>Полезно для диагностики модов</small></span></label>
             </div>
@@ -45,7 +45,7 @@ export function SettingsModal(props: Props) {
             <label><span>Собственная Java (необязательно)</span><input value={props.settings.java_path} onChange={(event) => patch({ java_path: event.target.value })} placeholder="Оставьте пустым для автоматической Java"/><small>Лаунчер сам скачает нужную Java из манифеста сборки.</small></label>
           </>}
           {tab === 'downloads' && <>
-            <label><span>Параллельные загрузки: <strong>{props.settings.download_threads}</strong></span><input type="range" min="1" max="8" step="1" value={props.settings.download_threads} onChange={(event) => patch({ download_threads: Number(event.target.value) })}/><small>Для виртуального диска и медленного интернета рекомендуется 2–4.</small></label>
+            <label><span>Параллельные загрузки: <strong>{props.settings.download_threads}</strong></span><input type="range" min="1" max="16" step="1" value={props.settings.download_threads} onChange={(event) => patch({ download_threads: Number(event.target.value) })}/><small>6–12 быстрее на SSD. Для слабого диска или интернета — 2–4.</small></label>
             <label><span>Ограничение скорости, Мбит/с</span><input type="number" min="0" max="1000" value={props.settings.download_limit_mbps} onChange={(event) => patch({ download_limit_mbps: Number(event.target.value) })}/><small>0 — без ограничения.</small></label>
             <div className="system-info-grid">
               <article><span>Система</span><strong>{props.system?.os_name || '—'} {props.system?.os_version || ''}</strong></article>

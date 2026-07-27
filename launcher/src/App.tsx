@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { apiGet, apiPost } from './api';
 import { LoginView } from './components/LoginView';
@@ -18,6 +19,7 @@ import type {
   GameSession,
   GameStatusEvent,
   InstallProgress,
+  InstalledEntry,
   InstalledState,
   JavaStatus,
   LauncherIdentity,
@@ -33,7 +35,7 @@ import type {
 
 const DEFAULT_SETTINGS: LauncherSettings = {
   memory_mb: 8192,
-  channel: 'stable',
+  channel: 'alpha',
   java_path: '',
   game_root: '',
   close_on_launch: false,
@@ -41,15 +43,100 @@ const DEFAULT_SETTINGS: LauncherSettings = {
   auto_repair: true,
   auto_update: true,
   show_game_console: false,
-  download_threads: 4,
+  download_threads: 6,
   download_limit_mbps: 0,
 };
 
 type LoginResponse = { user: User; tokens: StoredAccount['tokens'] };
-type CatalogResponse = { modpacks: Modpack[]; channel: string };
+type CatalogResponse = { servers?: Modpack[]; modpacks?: Modpack[]; channel: string };
 type ManifestResponse = { manifest: ModpackManifest };
 type NewsResponse = { news: NewsItem[] };
 type RunningGames = Record<string, number>;
+const ACCOUNT_CACHE_PREFIX = 'deepworld.account.';
+
+function accountCacheKey(userId: number): string {
+  return `${ACCOUNT_CACHE_PREFIX}${userId}`;
+}
+
+function readCachedAccount(userId: number): StoredAccount | null {
+  try {
+    const raw = window.localStorage.getItem(accountCacheKey(userId));
+    if (!raw) return null;
+    return JSON.parse(raw) as StoredAccount;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAccount(account: StoredAccount): void {
+  try {
+    window.localStorage.setItem(accountCacheKey(account.user.id), JSON.stringify(account));
+  } catch {
+    // Ignore localStorage failures.
+  }
+}
+
+function removeCachedAccount(userId: number): void {
+  try {
+    window.localStorage.removeItem(accountCacheKey(userId));
+  } catch {
+    // Ignore localStorage failures.
+  }
+}
+
+/** PHP отдаёт пустые map как [], а Tauri/serde ждёт {}. */
+function normalizeManifest(manifest: ModpackManifest, expectedSlug?: string): ModpackManifest {
+  const java = manifest.java ?? { major: 21, vendor: '', packages: {} };
+  const launch = manifest.launch ?? {
+    main_class: '',
+    classpath: [],
+    jvm_args: [],
+    game_args: [],
+    working_directory: '.',
+  };
+  const packages = java.packages;
+  const environment = launch.environment;
+  return {
+    ...manifest,
+    // Install path must match catalog slug, otherwise Play stays disabled.
+    slug: expectedSlug || manifest.slug,
+    java: {
+      ...java,
+      packages: packages && !Array.isArray(packages) ? packages : {},
+    },
+    launch: {
+      ...launch,
+      environment: environment && !Array.isArray(environment) ? environment : {},
+    },
+  };
+}
+
+const INSTALL_ALIASES: Record<string, string[]> = {
+  industrial: ['survival'],
+  survival: ['industrial'],
+};
+
+const OFFICIAL_LINKS = {
+  vk: 'https://vk.com/deepworldsite',
+  discord: 'https://discord.gg/vY74HJS2Sw',
+  donate: 'https://deepworld.site/pages/donate.php',
+} as const;
+
+function resolveInstalledEntry(installed: InstalledState, slug: string): InstalledEntry | undefined {
+  if (installed[slug]) return installed[slug];
+  for (const alias of INSTALL_ALIASES[slug] || []) {
+    if (installed[alias]) return installed[alias];
+  }
+  return undefined;
+}
+
+function resolveInstalledSlug(installed: InstalledState, slug: string): string {
+  if (installed[slug]) return slug;
+  for (const alias of INSTALL_ALIASES[slug] || []) {
+    if (installed[alias]) return alias;
+  }
+  return slug;
+}
 
 function App() {
   const [identity, setIdentity] = useState<LauncherIdentity | null>(null);
@@ -109,6 +196,7 @@ function App() {
     });
     const updated: StoredAccount = { user: payload.user, tokens: payload.tokens };
     await invoke('save_account', { account: updated });
+    writeCachedAccount(updated);
     return updated;
   }, [identity]);
 
@@ -124,11 +212,24 @@ function App() {
         invoke<InstalledState>('installed_modpacks'),
         invoke<RunningGames>('running_games'),
       ]);
-      const packs = catalog.modpacks || [];
+      const packs = catalog.servers?.length ? catalog.servers : (catalog.modpacks || []);
+      let installedPayloadFresh = installedPayload || {};
+      for (const pack of packs) {
+        for (const alias of INSTALL_ALIASES[pack.slug] || []) {
+          if (installedPayloadFresh[alias] && !installedPayloadFresh[pack.slug]) {
+            try {
+              await invoke('relocate_modpack', { fromSlug: alias, toSlug: pack.slug });
+              installedPayloadFresh = await invoke<InstalledState>('installed_modpacks');
+            } catch {
+              // Keep alias visible via resolveInstalledEntry until the next successful migrate.
+            }
+          }
+        }
+      }
       setModpacks(packs);
       setSelectedSlug((current) => packs.some((item) => item.slug === current) ? current : packs[0]?.slug || '');
       setNews(newsPayload.news || []);
-      setInstalled(installedPayload || {});
+      setInstalled(installedPayloadFresh);
       setRunning(runningPayload || {});
       void apiPost('/telemetry.php', {
         event: 'workspace_opened',
@@ -174,9 +275,15 @@ function App() {
       if (savedAccounts[0]) {
         try {
           const stored = await invoke<StoredAccount>('load_account', { userId: savedAccounts[0].user_id });
+          writeCachedAccount(stored);
           if (!cancelled) setAccount(stored);
         } catch {
-          await refreshAccounts();
+          const cached = readCachedAccount(savedAccounts[0].user_id);
+          if (!cancelled && cached) {
+            setAccount(cached);
+          } else {
+            await refreshAccounts();
+          }
         }
       }
     }).catch((error) => notify(safeError(error), 'error'));
@@ -249,6 +356,7 @@ function App() {
       });
       const stored: StoredAccount = { user: response.user, tokens: response.tokens };
       await invoke('save_account', { account: stored });
+      writeCachedAccount(stored);
       await refreshAccounts();
       setPassword('');
       setModpacks([]);
@@ -265,11 +373,19 @@ function App() {
     setMessage('');
     try {
       const stored = await invoke<StoredAccount>('load_account', { userId });
+      writeCachedAccount(stored);
       manifestCache.current.clear();
       setModpacks([]);
       await loadWorkspace(stored);
     } catch (error) {
-      notify(safeError(error), 'error');
+      const cached = readCachedAccount(userId);
+      if (cached) {
+        manifestCache.current.clear();
+        setModpacks([]);
+        await loadWorkspace(cached);
+      } else {
+        notify(safeError(error), 'error');
+      }
     } finally {
       setBusy(false);
     }
@@ -277,6 +393,7 @@ function App() {
 
   async function removeSavedAccount(userId: number) {
     await invoke('remove_account', { userId });
+    removeCachedAccount(userId);
     const list = await refreshAccounts();
     if (account?.user.id === userId) {
       setAccount(null);
@@ -299,8 +416,9 @@ function App() {
       `/manifest.php?slug=${encodeURIComponent(pack.slug)}&channel=${encodeURIComponent(settings.channel)}&version=${encodeURIComponent(pack.release.version)}`,
       account.tokens.access_token,
     );
-    manifestCache.current.set(cacheKey, payload.manifest);
-    return payload.manifest;
+    const manifest = normalizeManifest(payload.manifest, pack.slug);
+    manifestCache.current.set(cacheKey, manifest);
+    return manifest;
   }
 
   async function installPack(pack: Modpack) {
@@ -311,7 +429,7 @@ function App() {
       await invoke('install_modpack', { manifest });
       setInstalled(await invoke<InstalledState>('installed_modpacks'));
       setJavaStatus(await invoke<JavaStatus>('java_status', { slug: pack.slug, requiredMajor: manifest.java.major, customPath: settings.java_path || null }));
-      notify(`${pack.name} установлен и готов к запуску.`, 'success');
+      notify(`${pack.name}: клиент установлен и готов к запуску.`, 'success');
       void apiPost('/telemetry.php', { event: 'install_completed', server_slug: pack.slug, version: manifest.version }, account?.tokens.access_token).catch(() => undefined);
     } catch (error) {
       const text = safeError(error);
@@ -338,12 +456,12 @@ function App() {
   }
 
   async function removePack(pack: Modpack) {
-    if (!window.confirm(`Удалить сборку «${pack.name}» с этого компьютера?`)) return;
+    if (!window.confirm(`Удалить клиент сервера «${pack.name}» с этого компьютера?`)) return;
     setBusy(true);
     try {
       await invoke('remove_modpack', { slug: pack.slug });
       setInstalled(await invoke<InstalledState>('installed_modpacks'));
-      notify('Сборка удалена.', 'success');
+      notify('Клиент сервера удалён.', 'success');
     } catch (error) { notify(safeError(error), 'error'); }
     finally { setBusy(false); }
   }
@@ -352,6 +470,7 @@ function App() {
     if (!account || !identity || !pack.release) return;
     setBusy(true); setMessage('');
     try {
+      const installSlug = resolveInstalledSlug(installed, pack.slug);
       const manifest = await getManifest(pack);
       if (settings.auto_repair) {
         const result = await invoke<{ valid: boolean; changed_files: number }>('verify_modpack', { manifest });
@@ -365,7 +484,7 @@ function App() {
         slug: pack.slug, device_id: identity.device_id,
       }, account.tokens.access_token);
       const status = await invoke<GameStatusEvent>('launch_modpack', {
-        slug: pack.slug,
+        slug: installSlug,
         username: account.user.username,
         uuid: gameSession.uuid,
         sessionToken: gameSession.session_token,
@@ -376,8 +495,9 @@ function App() {
         minimizeOnLaunch: settings.minimize_on_launch,
         showConsole: settings.show_game_console,
       });
-      setRunning((current) => ({ ...current, [pack.slug]: status.pid || 0 }));
-      notify('Minecraft запускается…', 'success');
+      setRunning((current) => ({ ...current, [pack.slug]: status.pid || 0, [installSlug]: status.pid || 0 }));
+      const joinAddress = pack.server.port === 25565 ? pack.server.host : `${pack.server.host}:${pack.server.port}`;
+      notify(`Minecraft запускается и подключается к ${joinAddress}…`, 'success');
       void apiPost('/telemetry.php', { event: 'game_started', server_slug: pack.slug, version: manifest.version }, account.tokens.access_token).catch(() => undefined);
     } catch (error) { notify(safeError(error), 'error'); }
     finally { setBusy(false); }
@@ -441,6 +561,14 @@ function App() {
     finally { setUpdateBusy(false); }
   }
 
+  async function exitLauncher() {
+    try {
+      await getCurrentWindow().close();
+    } catch (error) {
+      notify(safeError(error, 'Не удалось закрыть лаунчер.'), 'error');
+    }
+  }
+
   if (!account) {
     return <LoginView
       identity={identity} accounts={accounts} login={login} password={password} busy={busy} message={messageType === 'error' ? message : ''}
@@ -450,20 +578,24 @@ function App() {
   }
 
   return <div className="launcher-shell">
-    <Sidebar modpacks={modpacks} selectedSlug={selected?.slug || ''} installed={installed} channel={settings.channel}
+    <Sidebar servers={modpacks} selectedSlug={selected?.slug || ''} installed={installed} channel={settings.channel}
       onSelect={setSelectedSlug} onSettings={() => { setDraftSettings(settings); setSettingsOpen(true); }}
       onLogs={() => { void refreshLogs(); setLogsOpen(true); }} />
     <div className="launcher-main">
-      <Topbar account={account} accounts={accounts} title={selected?.name || 'DeepWorld Launcher'} subtitle="Официальный клиент"
+      <Topbar account={account} accounts={accounts} title={selected?.name || 'DeepWorld Launcher'} subtitle="Официальный лаунчер серверов"
         updateAvailable={Boolean(appUpdate)} onSwitchAccount={switchAccount} onAddAccount={() => { setAccount(null); setModpacks([]); }}
         onLogout={logoutCurrent} onUpdate={() => setUpdateOpen(true)} />
       <main className="launcher-workspace">
         {selected ? <ModpackView
-          pack={selected} installed={installed[selected.slug]} busy={busy} running={Boolean(running[selected.slug])}
+          pack={selected} installed={resolveInstalledEntry(installed, selected.slug)} busy={busy} running={Boolean(running[selected.slug])}
           javaReady={Boolean(javaStatus?.compatible)} onInstall={() => installPack(selected)} onRepair={() => repairPack(selected)}
           onRemove={() => removePack(selected)} onPlay={() => play(selected)} onStop={() => stopGame(selected)}
-          onOpenFolder={() => invoke('open_modpack_directory', { slug: selected.slug })}
-        /> : <section className="empty-workspace"><span>◈</span><h1>Модпаки ещё не опубликованы</h1><p>После публикации сборки она автоматически появится здесь.</p><button onClick={() => openUrl('https://deepworld.site/pages/servers.php')}>Открыть сайт проекта</button></section>}
+          onOpenFolder={() => invoke('open_modpack_directory', { slug: resolveInstalledSlug(installed, selected.slug) })}
+          onOpenVk={() => openUrl(OFFICIAL_LINKS.vk)}
+          onOpenDiscord={() => openUrl(OFFICIAL_LINKS.discord)}
+          onOpenDonate={() => openUrl(OFFICIAL_LINKS.donate)}
+          onExit={exitLauncher}
+        /> : <section className="empty-workspace"><span>◈</span><h1>Серверы ещё не опубликованы</h1><p>После публикации клиента сервер появится здесь автоматически.</p><button onClick={() => openUrl('https://deepworld.site/pages/servers.php')}>Открыть список серверов</button></section>}
 
         {message && <div className={`launcher-toast ${messageType}`}><span>{messageType === 'error' ? '!' : messageType === 'success' ? '✓' : 'i'}</span><p>{message}</p><button onClick={() => setMessage('')}>×</button></div>}
 

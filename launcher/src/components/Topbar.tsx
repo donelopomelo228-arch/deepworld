@@ -1,5 +1,5 @@
 import type { AccountSummary, StoredAccount } from '../types';
-import logo from '../assets/launcher-icon.png';
+import logo from '../assets/logo.png';
 
 type Props = {
   account: StoredAccount;

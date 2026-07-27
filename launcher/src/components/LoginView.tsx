@@ -1,6 +1,7 @@
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { AccountSummary, LauncherIdentity } from '../types';
-import logo from '../assets/launcher-icon.png';
+import logo from '../assets/logo.png';
+import loginHero from '../assets/fon.jpg';
 
 type Props = {
   identity: LauncherIdentity | null;
@@ -18,26 +19,23 @@ type Props = {
 
 export function LoginView(props: Props) {
   return <main className="login-screen">
-    <div className="login-background"><i/><i/><i/></div>
-    <section className="login-window">
-      <div className="login-brand-column">
+    <div className="login-hero-plane" style={{ backgroundImage: `url(${loginHero})` }} aria-hidden />
+    <div className="login-hero-shade" aria-hidden />
+
+    <section className="login-stage">
+      <div className="login-brand-panel">
         <div className="launcher-brand large">
           <img src={logo} alt="" />
           <div><strong>DeepWorld</strong><span>Официальный лаунчер</span></div>
         </div>
         <div className="login-copy">
-          <span className="eyebrow">DEEPWORLD ID</span>
-          <h1>Все модовые миры в одном приложении</h1>
-          <p>Установка Java, обновление сборок, восстановление файлов и быстрый вход на сервер — автоматически.</p>
-          <ul className="login-benefits">
-            <li><span>✓</span> Загружаются только изменённые файлы</li>
-            <li><span>✓</span> До пяти аккаунтов на одном компьютере</li>
-            <li><span>✓</span> Безопасные одноразовые игровые сессии</li>
-          </ul>
+          <p className="login-kicker">Модовые миры Minecraft</p>
+          <h1>DeepWorld</h1>
+          <p className="login-tagline">Один лаунчер для модовых серверов: установка, обновления и вход на сервер.</p>
         </div>
         <div className="login-platform">
           <span>{props.identity?.platform || 'Определяем платформу…'}</span>
-          <small>Launcher 1.0.0</small>
+          <small>v{props.identity?.app_version || '1.1.0'}</small>
         </div>
       </div>
 
@@ -58,7 +56,11 @@ export function LoginView(props: Props) {
         </section>}
 
         <form className="login-form" onSubmit={props.onSubmit}>
-          <header><span className="eyebrow">Авторизация</span><h2>Вход в DeepWorld</h2><p>Пароль не сохраняется на компьютере.</p></header>
+          <header>
+            <span className="eyebrow">DeepWorld ID</span>
+            <h2>Вход</h2>
+            <p>Пароль на этом компьютере не сохраняется.</p>
+          </header>
           <label>
             <span>Логин или email</span>
             <input value={props.login} onChange={(event) => props.onLoginChange(event.target.value)} autoComplete="username" placeholder="Введите логин" required />
@@ -69,7 +71,7 @@ export function LoginView(props: Props) {
           </label>
           {props.message && <div className="launcher-alert error">{props.message}</div>}
           <button className="primary-button" type="submit" disabled={props.busy || !props.identity || !props.login.trim() || !props.password}>
-            {props.busy ? <><i className="spinner"/> Подключаемся…</> : <>Войти в лаунчер <span>→</span></>}
+            {props.busy ? <><i className="spinner"/> Подключаемся…</> : <>Войти <span>→</span></>}
           </button>
           <div className="login-links">
             <button type="button" onClick={() => openUrl('https://deepworld.site/pages/forgot_password.php')}>Забыли пароль?</button>

@@ -4,7 +4,7 @@ import { formatBytes, formatEta, formatSpeed } from '../utils';
 type Props = { progress: InstallProgress; onCancel: () => void };
 
 const phaseNames: Record<string, string> = {
-  checking: 'Проверка файлов', runtime: 'Подготовка Java', downloading: 'Загрузка сборки',
+  checking: 'Проверка файлов', runtime: 'Подготовка Java', downloading: 'Загрузка клиента',
   verifying: 'Проверка целостности', cleaning: 'Очистка старых файлов', complete: 'Готово',
 };
 

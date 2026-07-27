@@ -1,9 +1,31 @@
 import type { InstalledState, Modpack } from '../types';
 import { statusLabel } from '../utils';
-import logo from '../assets/launcher-icon.png';
+import logo from '../assets/logo.png';
+import industrialIcon from '../assets/industrial-pack-icon.jpg';
+
+const INSTALL_ALIASES: Record<string, string[]> = {
+  industrial: ['survival'],
+  survival: ['industrial'],
+};
+
+function resolveInstalled(installed: InstalledState, slug: string) {
+  if (installed[slug]) return installed[slug];
+  for (const alias of INSTALL_ALIASES[slug] || []) {
+    if (installed[alias]) return installed[alias];
+  }
+  return undefined;
+}
+
+function packThumb(server: Modpack): string | null {
+  const slug = server.slug.toLowerCase();
+  // Keep Industrial thumb unique even if catalog ships a generic/wrong image_url.
+  if (slug === 'industrial' || slug === 'survival') return industrialIcon;
+  if (server.image_url) return server.image_url;
+  return null;
+}
 
 type Props = {
-  modpacks: Modpack[];
+  servers: Modpack[];
   selectedSlug: string;
   installed: InstalledState;
   channel: string;
@@ -12,30 +34,40 @@ type Props = {
   onLogs: () => void;
 };
 
-export function Sidebar({ modpacks, selectedSlug, installed, channel, onSelect, onSettings, onLogs }: Props) {
+export function Sidebar({ servers, selectedSlug, installed, channel, onSelect, onSettings, onLogs }: Props) {
   return <aside className="launcher-sidebar">
     <div className="launcher-brand">
       <img src={logo} alt="" />
-      <div><strong>DeepWorld</strong><span>Launcher 1.0.0</span></div>
+      <div><strong>DeepWorld</strong><span>Launcher 1.1.0</span></div>
     </div>
-    <div className="sidebar-caption"><span>Модпаки</span><em>{channel}</em></div>
+    <div className="sidebar-caption"><span>Серверы</span><em>{channel}</em></div>
     <nav className="modpack-navigation">
-      {modpacks.map((pack) => {
-        const local = installed[pack.slug];
-        const update = Boolean(local && pack.release && local.version !== pack.release.version);
-        return <button key={pack.slug} type="button" className={pack.slug === selectedSlug ? 'active' : ''} onClick={() => onSelect(pack.slug)}>
-          <span className={`server-status-dot ${pack.server.status}`} />
+      {servers.map((server) => {
+        const local = resolveInstalled(installed, server.slug);
+        const sameBase = (a: string, b: string) =>
+          a.replace(/[-+](alpha|beta|rc).*$/i, '') === b.replace(/[-+](alpha|beta|rc).*$/i, '');
+        const update = Boolean(local && server.release && local.version !== server.release.version && !sameBase(local.version, server.release.version));
+        const thumb = packThumb(server);
+        return <button
+          key={server.slug}
+          type="button"
+          className={server.slug === selectedSlug ? 'active' : ''}
+          onClick={() => onSelect(server.slug)}
+        >
+          {thumb
+            ? <img className="pack-nav-thumb" src={thumb} alt="" />
+            : <span className={`server-status-dot ${server.server.status}`} />}
           <span className="pack-navigation-copy">
-            <strong>{pack.name.replace(/^DeepWorld\s*/i, '')}</strong>
-            <small>{pack.minecraft} · {pack.loader}</small>
+            <strong>{server.name.replace(/^DeepWorld\s*/i, '')}</strong>
+            <small>{server.minecraft} · {server.loader}</small>
           </span>
           <span className="pack-navigation-meta">
             {update ? <b className="update-marker">!</b> : local ? <b className="installed-marker">✓</b> : null}
-            <em title={statusLabel(pack.server.status)}>{pack.server.players}</em>
+            <em title={statusLabel(server.server.status)}>{server.server.players}</em>
           </span>
         </button>;
       })}
-      {!modpacks.length && <div className="sidebar-empty">Модпаки пока не опубликованы.</div>}
+      {!servers.length && <div className="sidebar-empty">Серверы пока не опубликованы.</div>}
     </nav>
     <footer className="sidebar-footer">
       <button type="button" onClick={onSettings}><span>⚙</span> Настройки</button>
