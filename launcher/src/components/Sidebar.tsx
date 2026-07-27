@@ -18,7 +18,6 @@ function resolveInstalled(installed: InstalledState, slug: string) {
 
 function packThumb(server: Modpack): string | null {
   const slug = server.slug.toLowerCase();
-  // Keep Industrial thumb unique even if catalog ships a generic/wrong image_url.
   if (slug === 'industrial' || slug === 'survival') return industrialIcon;
   if (server.image_url) return server.image_url;
   return null;
@@ -48,6 +47,7 @@ export function Sidebar({ servers, selectedSlug, installed, channel, onSelect, o
           a.replace(/[-+](alpha|beta|rc).*$/i, '') === b.replace(/[-+](alpha|beta|rc).*$/i, '');
         const update = Boolean(local && server.release && local.version !== server.release.version && !sameBase(local.version, server.release.version));
         const thumb = packThumb(server);
+        const shortName = server.name.replace(/^DeepWorld\s*/i, '');
         return <button
           key={server.slug}
           type="button"
@@ -56,14 +56,15 @@ export function Sidebar({ servers, selectedSlug, installed, channel, onSelect, o
         >
           {thumb
             ? <img className="pack-nav-thumb" src={thumb} alt="" />
-            : <span className={`server-status-dot ${server.server.status}`} />}
+            : <span className="pack-nav-fallback" aria-hidden>{shortName.slice(0, 1)}</span>}
           <span className="pack-navigation-copy">
-            <strong>{server.name.replace(/^DeepWorld\s*/i, '')}</strong>
-            <small>{server.minecraft} · {server.loader}</small>
+            <strong>{shortName}</strong>
+            <small>{server.minecraft}</small>
           </span>
           <span className="pack-navigation-meta">
-            {update ? <b className="update-marker">!</b> : local ? <b className="installed-marker">✓</b> : null}
-            <em title={statusLabel(server.server.status)}>{server.server.players}</em>
+            {update ? <b className="update-marker" title="Есть обновление">!</b> : null}
+            <span className={`server-status-dot ${server.server.status}`} title={statusLabel(server.server.status)} />
+            <em>{server.server.players}</em>
           </span>
         </button>;
       })}

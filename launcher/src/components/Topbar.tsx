@@ -23,7 +23,7 @@ export function Topbar(props: Props) {
       </select>}
       <button className="account-chip" type="button" title={props.account.user.email}>
         <img src={props.account.user.avatar_url || logo} alt="" onError={(event) => { event.currentTarget.src = logo; }} />
-        <span><strong>{props.account.user.username}</strong><small>{props.account.user.balance} DW</small></span>
+        <span><strong>{props.account.user.username}</strong><small>{props.account.user.balance} дипликов</small></span>
       </button>
       <button className="icon-action" type="button" onClick={props.onAddAccount} title="Добавить аккаунт">＋</button>
       <button className="icon-action" type="button" onClick={props.onLogout} title="Выйти">⎋</button>

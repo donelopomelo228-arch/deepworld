@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { apiGet, apiPost } from './api';
 import { LoginView } from './components/LoginView';
@@ -115,12 +114,6 @@ const INSTALL_ALIASES: Record<string, string[]> = {
   industrial: ['survival'],
   survival: ['industrial'],
 };
-
-const OFFICIAL_LINKS = {
-  vk: 'https://vk.com/deepworldsite',
-  discord: 'https://discord.gg/vY74HJS2Sw',
-  donate: 'https://deepworld.site/pages/donate.php',
-} as const;
 
 function resolveInstalledEntry(installed: InstalledState, slug: string): InstalledEntry | undefined {
   if (installed[slug]) return installed[slug];
@@ -561,14 +554,6 @@ function App() {
     finally { setUpdateBusy(false); }
   }
 
-  async function exitLauncher() {
-    try {
-      await getCurrentWindow().close();
-    } catch (error) {
-      notify(safeError(error, 'Не удалось закрыть лаунчер.'), 'error');
-    }
-  }
-
   if (!account) {
     return <LoginView
       identity={identity} accounts={accounts} login={login} password={password} busy={busy} message={messageType === 'error' ? message : ''}
@@ -588,21 +573,13 @@ function App() {
       <main className="launcher-workspace">
         {selected ? <ModpackView
           pack={selected} installed={resolveInstalledEntry(installed, selected.slug)} busy={busy} running={Boolean(running[selected.slug])}
-          javaReady={Boolean(javaStatus?.compatible)} onInstall={() => installPack(selected)} onRepair={() => repairPack(selected)}
+          javaReady={Boolean(javaStatus?.compatible)} news={news}
+          onInstall={() => installPack(selected)} onRepair={() => repairPack(selected)}
           onRemove={() => removePack(selected)} onPlay={() => play(selected)} onStop={() => stopGame(selected)}
           onOpenFolder={() => invoke('open_modpack_directory', { slug: resolveInstalledSlug(installed, selected.slug) })}
-          onOpenVk={() => openUrl(OFFICIAL_LINKS.vk)}
-          onOpenDiscord={() => openUrl(OFFICIAL_LINKS.discord)}
-          onOpenDonate={() => openUrl(OFFICIAL_LINKS.donate)}
-          onExit={exitLauncher}
         /> : <section className="empty-workspace"><span>◈</span><h1>Серверы ещё не опубликованы</h1><p>После публикации клиента сервер появится здесь автоматически.</p><button onClick={() => openUrl('https://deepworld.site/pages/servers.php')}>Открыть список серверов</button></section>}
 
         {message && <div className={`launcher-toast ${messageType}`}><span>{messageType === 'error' ? '!' : messageType === 'success' ? '✓' : 'i'}</span><p>{message}</p><button onClick={() => setMessage('')}>×</button></div>}
-
-        {news.length > 0 && <section className="news-strip">
-          <header><div><span className="eyebrow">Новости проекта</span><h2>Последние события</h2></div><button onClick={() => openUrl('https://deepworld.site/pages/news.php')}>Все новости →</button></header>
-          <div>{news.slice(0, 3).map((item) => <article key={item.id}><time>{new Date(item.published_at).toLocaleDateString('ru-RU')}</time><strong>{item.title}</strong><p>{item.excerpt}</p></article>)}</div>
-        </section>}
       </main>
     </div>
 
