@@ -104,7 +104,7 @@ require_once app_path('includes/header.php');
                     <label class="dw-field"><span>Категория</span><select name="type"><?php foreach (notification_type_config() as $key => $config): ?><option value="<?= e($key) ?>"><?= e($config['label']) ?></option><?php endforeach; ?></select></label>
                     <label class="dw-field"><span>Важность</span><select name="priority"><?php foreach (notification_priority_labels() as $key => $label): ?><option value="<?= e($key) ?>"><?= e($label) ?></option><?php endforeach; ?></select></label>
                 </div>
-                <label class="dw-field" style="margin-top:18px"><span>Заголовок</span><input name="title" maxlength="180" required placeholder="Например: Технические работы Industrial"></label>
+                <label class="dw-field" style="margin-top:18px"><span>Заголовок</span><input name="title" maxlength="180" required placeholder="Например: Технические работы на сервере"></label>
                 <label class="dw-field" style="margin-top:18px"><span>Сообщение</span><textarea name="message" rows="5" maxlength="5000" required placeholder="Что произошло и что нужно знать игроку"></textarea></label>
                 <div class="dw-form-grid" style="margin-top:18px">
                     <label class="dw-field"><span>Ссылка внутри сайта</span><input name="url" maxlength="500" placeholder="/pages/monitoring.php"></label>

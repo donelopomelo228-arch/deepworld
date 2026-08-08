@@ -31,10 +31,30 @@ return [
     'TELEGRAM_WEBHOOK_SECRET' => '',
 
     'FORUM_ENABLED' => false,
-    'FORUM_URL' => 'https://forum.deepworld.site',
+    'FORUM_URL' => 'https://deepworld.site/forum',
     'FORUM_API_KEY' => '',
     'FORUM_OAUTH_CLIENT_ID' => '',
     'FORUM_OAUTH_CLIENT_SECRET' => '',
     'FORUM_OAUTH_SCOPES' => 'profile',
     'FORUM_WEBHOOK_SECRET' => '',
+    'FORUM_WORKER_SECRET' => 'CHANGE_ME_WORKER_SECRET',
+    'FORUM_SYNC_DISPLAY_NAME' => false,
+    // ID групп Invision Community (0 = не синхронизировать)
+    'FORUM_GROUP_USER' => 0,
+    'FORUM_GROUP_SUPPORT' => 0,
+    'FORUM_GROUP_MODERATOR' => 0,
+    'FORUM_GROUP_ADMIN' => 0,
+
+    // ЮKassa (реальные донаты). Webhook:
+    // https://deepworld.site/api/payments/yookassa_webhook.php
+    'YOOKASSA_SHOP_ID' => '',
+    'YOOKASSA_SECRET_KEY' => '',
+    'YOOKASSA_RETURN_URL' => 'https://deepworld.site/pages/donate.php?payment=return',
+
+    // Автовыдача привилегий на сервер через Bridge (LuckPerms).
+    'DONATION_BRIDGE_GRANTS' => true,
+    'DONATION_LP_GROUP_COMMAND' => 'lp user {player} parent addtemp {group} {duration}',
+
+    // Токен автопубликации манифестов лаунчера (GitHub Actions → /api/launcher/v1/publish.php).
+    'LAUNCHER_PUBLISH_TOKEN' => '',
 ];

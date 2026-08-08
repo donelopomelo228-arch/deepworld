@@ -73,6 +73,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['update_pro
                         forum_record_sync_job('profile_updated', [
                             'email' => $email,
                             'bio' => $bio,
+                            'username' => (string) ($user['username'] ?? ''),
                         ], (int) $userId);
                     }
                 } catch (Throwable $forumError) {
@@ -98,28 +99,29 @@ $pageDescription='Профиль, внешний вид и безопаснос�
 $pageRobots='noindex,nofollow';
 require_once app_path('includes/header.php');
 ?>
-<main class="dw-account-page dw-settings-page">
+<main class="dw-account-page dw-cabinet-page dw-settings-page">
   <div class="container">
-    <section class="dw-settings-hero">
-      <div class="dw-settings-hero-profile">
-        <div class="dw-settings-hero-avatar">
-          <img id="settingsAvatar" src="<?= e($avatar) ?>" data-fallback="/assets/default-avatar.png" alt="Аватар <?= e($user['username']) ?>">
-          <span class="dw-settings-online-dot" title="Аккаунт активен" aria-label="Аккаунт активен"></span>
-        </div>
-        <div class="dw-settings-hero-copy">
-          <span class="dw-eyebrow"><i class="fas fa-gear"></i> Настройки аккаунта</span>
-          <h1><?= e($user['username']) ?></h1>
-          <p>Управляйте профилем, внешним видом, безопасностью и подключёнными сервисами.</p>
-          <div class="dw-settings-meta" aria-label="Информация об аккаунте">
+    <section class="dw-cabinet-hero dw-settings-hero-compact">
+      <div class="dw-cabinet-hero-main">
+        <div class="dw-account-avatar"><img id="settingsAvatar" src="<?= e($avatar) ?>" data-fallback="/assets/default-avatar.png" alt="Аватар <?= e($user['username']) ?>" onerror="this.src='/assets/default-avatar.png'"></div>
+        <div class="dw-cabinet-identity">
+          <span class="dw-eyebrow"><i class="fas fa-gear"></i> Настройки</span>
+          <h1 class="dw-account-title"><?= e($user['username']) ?></h1>
+          <p class="dw-cabinet-bio">Профиль, внешний вид, безопасность и подключения.</p>
+          <div class="dw-cabinet-badges">
+            <span class="dw-role-badge <?= $roleValue === 'admin' ? 'is-admin' : '' ?>"><i class="fas <?= e($roleIcon) ?>"></i> <?= e($roleLabel) ?></span>
+          </div>
+          <div class="dw-cabinet-meta">
             <span><i class="fas fa-envelope"></i> <?= e($user['email']) ?></span>
-            <span><i class="fas <?= e($roleIcon) ?>"></i> <?= e($roleLabel) ?></span>
-            <span><i class="fas fa-calendar-day"></i> С нами с <?= e($createdLabel) ?></span>
+            <span><i class="fas fa-calendar"></i> с <?= e($createdLabel) ?></span>
           </div>
         </div>
       </div>
-      <div class="dw-settings-hero-actions">
-        <a class="btn btn-outline" href="/pages/dashboard.php"><i class="fas fa-gauge-high"></i> Кабинет</a>
-        <a class="btn btn-primary" href="/pages/profile.php"><i class="fas fa-id-card"></i> Открыть профиль</a>
+      <div class="dw-cabinet-hero-side">
+        <div class="dw-cabinet-hero-actions">
+          <a class="btn btn-outline" href="/pages/dashboard.php"><i class="fas fa-gauge-high"></i> Кабинет</a>
+          <a class="btn btn-primary" href="/pages/dashboard.php"><i class="fas fa-id-card"></i> Профиль</a>
+        </div>
       </div>
     </section>
 
@@ -127,81 +129,79 @@ require_once app_path('includes/header.php');
     <?php if($error):?><div class="dw-alert dw-alert-error"><i class="fas fa-circle-exclamation"></i><div><?= e($error) ?></div></div><?php endif;?>
 
     <div class="dw-settings-workspace" data-tabs>
-      <nav class="dw-settings-tabs" role="tablist" aria-label="Разделы настроек">
+      <nav class="dw-cabinet-links dw-settings-tabbar" role="tablist" aria-label="Разделы настроек">
         <button class="active" type="button" role="tab" aria-controls="settings-profile" data-tab-target="#settings-profile">
-          <span class="dw-settings-tab-icon"><i class="fas fa-user"></i></span>
-          <span class="dw-settings-tab-copy"><strong>Профиль</strong><small>Основные данные</small></span>
+          <i class="fas fa-user"></i><span>Профиль</span>
         </button>
         <button type="button" role="tab" aria-controls="settings-appearance" data-tab-target="#settings-appearance">
-          <span class="dw-settings-tab-icon"><i class="fas fa-shirt"></i></span>
-          <span class="dw-settings-tab-copy"><strong>Внешний вид</strong><small>Аватар и скин</small></span>
+          <i class="fas fa-shirt"></i><span>Внешний вид</span>
         </button>
         <button type="button" role="tab" aria-controls="settings-security" data-tab-target="#settings-security">
-          <span class="dw-settings-tab-icon"><i class="fas fa-shield-halved"></i></span>
-          <span class="dw-settings-tab-copy"><strong>Безопасность</strong><small>Пароль и сессии</small></span>
+          <i class="fas fa-shield-halved"></i><span>Безопасность</span>
         </button>
         <button type="button" role="tab" aria-controls="settings-connections" data-tab-target="#settings-connections">
-          <span class="dw-settings-tab-icon"><i class="fas fa-link"></i></span>
-          <span class="dw-settings-tab-copy"><strong>Подключения</strong><small>Сервисы и данные</small></span>
+          <i class="fas fa-link"></i><span>Подключения</span>
         </button>
       </nav>
 
       <div class="dw-settings-stage">
         <section id="settings-profile" class="dw-settings-panel active" role="tabpanel" data-tab-panel>
-          <header class="dw-settings-panel-heading">
-            <div><span class="dw-section-kicker">Профиль</span><h2>Основная информация</h2><p>Данные, которые используются на сайте и в профиле игрока.</p></div>
-          </header>
-          <div class="dw-settings-card is-wide">
+          <section class="dw-panel">
+            <div class="dw-panel-heading">
+              <h2><i class="fas fa-user"></i> Основная информация</h2>
+            </div>
+            <p class="dw-settings-lead">Данные, которые используются на сайте и в профиле игрока.</p>
             <form method="post" data-loading-form>
               <?= csrf_field() ?><input type="hidden" name="update_profile" value="1">
               <div class="dw-form-grid">
                 <div class="dw-field"><label for="settings-username">Игровой ник</label><input id="settings-username" value="<?= e($user['username']) ?>" disabled><small>Ник является идентификатором аккаунта и пока не изменяется.</small></div>
                 <div class="dw-field"><label for="email">Email</label><input type="email" id="email" name="email" value="<?= e($user['email']) ?>" required maxlength="190" autocomplete="email"><small>Используется для входа и восстановления доступа.</small></div>
               </div>
-              <div class="dw-field dw-settings-bio-field"><label for="bio">О себе</label><textarea id="bio" name="bio" rows="5" maxlength="500" placeholder="Расскажите немного о себе и своих интересах в Minecraft"><?= e($user['bio']) ?></textarea><small><span data-bio-counter><?= mb_strlen((string)$user['bio']) ?></span> из 500 символов</small></div>
-              <div class="dw-settings-card-footer"><span><i class="fas fa-circle-info"></i> Изменения сразу появятся в публичном профиле.</span><button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk"></i> Сохранить изменения</button></div>
+              <div class="dw-field dw-settings-bio-field"><label for="bio">О себе</label><textarea id="bio" name="bio" rows="3" maxlength="500" placeholder="Расскажите немного о себе и своих интересах в Minecraft"><?= e($user['bio']) ?></textarea><small><span data-bio-counter><?= mb_strlen((string)$user['bio']) ?></span> из 500 символов</small></div>
+              <div class="dw-settings-card-footer"><span><i class="fas fa-circle-info"></i> Изменения сразу появятся в профиле.</span><button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk"></i> Сохранить</button></div>
             </form>
-          </div>
+          </section>
         </section>
 
         <section id="settings-appearance" class="dw-settings-panel" role="tabpanel" data-tab-panel>
-          <header class="dw-settings-panel-heading">
-            <div><span class="dw-section-kicker">Внешний вид</span><h2>Персонализация аккаунта</h2><p>Настройте изображение профиля и игровой скин.</p></div>
-          </header>
           <div class="dw-settings-grid">
-            <article class="dw-settings-card dw-upload-card">
-              <div class="dw-settings-card-title"><span class="dw-settings-card-icon"><i class="fas fa-image"></i></span><div><h3>Аватар профиля</h3><p>JPG, PNG, GIF или WebP до 5 МБ.</p></div></div>
+            <article class="dw-panel dw-upload-card">
+              <div class="dw-panel-heading"><h2><i class="fas fa-image"></i> Аватар</h2></div>
+              <p class="dw-settings-lead">JPG, PNG, GIF или WebP до 5 МБ.</p>
               <form action="/api/upload_avatar.php" method="post" enctype="multipart/form-data" data-avatar-upload>
                 <?= csrf_field() ?>
                 <div class="dw-settings-upload-body">
                   <img class="dw-settings-preview" id="avatarPreview" data-current-avatar src="<?= e($avatar) ?>" data-fallback="/assets/default-avatar.png" alt="Текущий аватар">
                   <div class="dw-field"><label for="avatar">Новое изображение</label><input type="file" id="avatar" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp" data-preview="#avatarPreview" required><small>Квадратное изображение будет выглядеть лучше.</small></div>
                 </div>
-                <div class="dw-settings-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-upload"></i> Загрузить аватар</button><button class="btn btn-outline" type="button" data-avatar-remove><i class="fas fa-rotate-left"></i> Сбросить</button></div>
+                <div class="dw-settings-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-upload"></i> Загрузить</button><button class="btn btn-outline" type="button" data-avatar-remove><i class="fas fa-rotate-left"></i> Сбросить</button></div>
               </form>
             </article>
 
-            <article class="dw-settings-card dw-upload-card">
-              <div class="dw-settings-card-title"><span class="dw-settings-card-icon"><i class="fas fa-shirt"></i></span><div><h3>Игровой скин</h3><p>PNG 64×64 или классический 64×32.</p></div></div>
-              <form action="/api/upload_skin.php" method="post" enctype="multipart/form-data" data-loading-form>
+            <article class="dw-panel dw-upload-card">
+              <div class="dw-panel-heading"><h2><i class="fas fa-shirt"></i> Игровой скин</h2></div>
+              <p class="dw-settings-lead">PNG 64×64 / 64×32 (или HD до 512×512), до 3 МБ.</p>
+              <form action="/api/upload_skin.php" method="post" enctype="multipart/form-data" data-skin-upload>
                 <?= csrf_field() ?>
-                <div class="dw-settings-upload-body">
-                  <img class="dw-settings-preview is-pixelated" id="skinPreview" src="<?= e($skin ?: '/assets/default-avatar.png') ?>" data-fallback="/assets/default-avatar.png" alt="Предпросмотр скина">
-                  <div class="dw-field"><label for="skin">Новый скин</label><input type="file" id="skin" name="skin" accept="image/png" data-preview="#skinPreview" required><small>Будет применён к вашему профилю DeepWorld.</small></div>
+                <div class="dw-settings-upload-body is-skin">
+                  <?php if ($skin): ?>
+                    <canvas class="dw-cabinet-skin-canvas dw-settings-skin-canvas" data-skin-preview="<?= e($skin) ?>" width="120" height="240" role="img" aria-label="Скин"></canvas>
+                  <?php else: ?>
+                    <div class="dw-cabinet-skin-empty" data-skin-empty><i class="fas fa-user"></i><span>Скин не загружен</span></div>
+                  <?php endif; ?>
+                  <div class="dw-field"><label for="skin">Новый скин</label><input type="file" id="skin" name="skin" accept="image/png,.png" <?= $skin ? '' : 'required' ?>><small>Только Minecraft PNG-скин. Не загружайте обычные фото.</small></div>
                 </div>
-                <div class="dw-settings-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-upload"></i> Загрузить скин</button><?php if($skin):?><button class="btn btn-outline" id="deleteSkin" type="button"><i class="fas fa-trash"></i> Удалить</button><?php endif;?></div>
+                <div class="dw-settings-actions"><button class="btn btn-primary" type="submit"><i class="fas fa-upload"></i> Загрузить</button><?php if($skin):?><button class="btn btn-outline" id="deleteSkin" type="button"><i class="fas fa-trash"></i> Удалить</button><?php endif;?></div>
               </form>
             </article>
           </div>
         </section>
 
         <section id="settings-security" class="dw-settings-panel" role="tabpanel" data-tab-panel>
-          <header class="dw-settings-panel-heading">
-            <div><span class="dw-section-kicker">Безопасность</span><h2>Защита аккаунта</h2><p>Управляйте паролем и устройствами, на которых выполнен вход.</p></div>
-          </header>
           <div class="dw-settings-grid dw-security-grid">
-            <article class="dw-settings-card">
-              <div class="dw-settings-card-title"><span class="dw-settings-card-icon"><i class="fas fa-key"></i></span><div><h3>Изменение пароля</h3><p>Используйте уникальный пароль длиной не менее 8 символов.</p></div></div>
+            <article class="dw-panel">
+              <div class="dw-panel-heading"><h2><i class="fas fa-key"></i> Пароль</h2></div>
+              <p class="dw-settings-lead">Уникальный пароль длиной не менее 8 символов.</p>
               <form id="passwordForm">
                 <?= csrf_field() ?>
                 <div class="dw-field"><label for="current_password">Текущий пароль</label><input type="password" id="current_password" name="current_password" required autocomplete="current-password"></div>
@@ -210,8 +210,8 @@ require_once app_path('includes/header.php');
               </form>
             </article>
 
-            <aside class="dw-settings-card dw-security-tips">
-              <div class="dw-settings-card-title"><span class="dw-settings-card-icon is-success"><i class="fas fa-shield-heart"></i></span><div><h3>Рекомендации</h3><p>Несколько простых способов защитить аккаунт.</p></div></div>
+            <aside class="dw-panel dw-security-tips">
+              <div class="dw-panel-heading"><h2><i class="fas fa-shield-heart"></i> Рекомендации</h2></div>
               <ul>
                 <li><i class="fas fa-check"></i><span>Не используйте пароль от других сервисов.</span></li>
                 <li><i class="fas fa-check"></i><span>Завершайте незнакомые или старые сессии.</span></li>
@@ -219,8 +219,11 @@ require_once app_path('includes/header.php');
               </ul>
             </aside>
 
-            <article class="dw-settings-card is-wide">
-              <div class="dw-settings-card-title dw-settings-card-title-actions"><span class="dw-settings-card-icon"><i class="fas fa-laptop"></i></span><div><h3>Активные сессии</h3><p>Устройства, на которых сейчас выполнен вход.</p></div><button class="btn btn-outline" type="button" id="refreshSessions"><i class="fas fa-rotate"></i> Обновить</button></div>
+            <article class="dw-panel is-wide">
+              <div class="dw-panel-heading">
+                <h2><i class="fas fa-laptop"></i> Активные сессии</h2>
+                <button class="btn btn-outline" type="button" id="refreshSessions"><i class="fas fa-rotate"></i> Обновить</button>
+              </div>
               <div id="sessionsList" class="dw-session-list"><div class="dw-empty-state"><i class="fas fa-circle-notch fa-spin"></i><p>Загрузка сессий…</p></div></div>
               <div class="dw-settings-card-footer"><span><i class="fas fa-circle-info"></i> Текущая сессия останется активной.</span><button class="btn btn-outline" type="button" id="terminateOtherSessions"><i class="fas fa-power-off"></i> Завершить остальные</button></div>
             </article>
@@ -228,22 +231,17 @@ require_once app_path('includes/header.php');
         </section>
 
         <section id="settings-connections" class="dw-settings-panel" role="tabpanel" data-tab-panel>
-          <header class="dw-settings-panel-heading">
-            <div><span class="dw-section-kicker">Подключения</span><h2>Сервисы и данные</h2><p>Подключайте внешние сервисы и управляйте данными аккаунта.</p></div>
-          </header>
           <div class="dw-settings-grid dw-connections-grid">
-            <article class="dw-connection-card">
+            <article class="dw-panel dw-connection-card">
               <div class="dw-connection-card-top"><span class="dw-connection-icon is-telegram"><i class="fab fa-telegram-plane"></i></span><span class="dw-connection-status <?= !empty($user['telegram_chat_id']) ? 'is-connected' : '' ?>"><i class="fas <?= !empty($user['telegram_chat_id']) ? 'fa-circle-check' : 'fa-circle' ?>"></i> <?= !empty($user['telegram_chat_id']) ? 'Подключено' : 'Не подключено' ?></span></div>
-              <div><h3>Telegram</h3><p>Получайте уведомления о входах, событиях проекта и важных изменениях аккаунта.</p></div>
-              <div class="dw-connection-benefits"><span><i class="fas fa-bell"></i> Уведомления</span><span><i class="fas fa-shield"></i> Безопасность</span></div>
-              <?php if(!empty($user['telegram_chat_id'])):?><a class="btn btn-outline" href="/pages/unlink_telegram.php"><i class="fas fa-link-slash"></i> Отключить Telegram</a><?php else:?><a class="btn btn-primary" href="/pages/link_telegram.php"><i class="fab fa-telegram"></i> Подключить Telegram</a><?php endif;?>
+              <div><h3>Telegram</h3><p>Уведомления о входах и важных изменениях аккаунта.</p></div>
+              <?php if(!empty($user['telegram_chat_id'])):?><a class="btn btn-outline" href="/pages/unlink_telegram.php"><i class="fas fa-link-slash"></i> Отключить</a><?php else:?><a class="btn btn-primary" href="/pages/link_telegram.php"><i class="fab fa-telegram"></i> Подключить</a><?php endif;?>
             </article>
 
-            <article class="dw-connection-card">
+            <article class="dw-panel dw-connection-card">
               <div class="dw-connection-card-top"><span class="dw-connection-icon is-data"><i class="fas fa-database"></i></span><span class="dw-connection-status is-ready"><i class="fas fa-circle-check"></i> Доступно</span></div>
-              <div><h3>Данные аккаунта</h3><p>Скачайте копию доступных данных профиля в универсальном формате JSON.</p></div>
-              <div class="dw-connection-benefits"><span><i class="fas fa-user"></i> Профиль</span><span><i class="fas fa-clock-rotate-left"></i> Активность</span></div>
-              <a class="btn btn-outline" href="/api/export_my_data.php"><i class="fas fa-file-export"></i> Экспортировать данные</a>
+              <div><h3>Данные аккаунта</h3><p>Скачайте копию данных профиля в формате JSON.</p></div>
+              <a class="btn btn-outline" href="/api/export_my_data.php"><i class="fas fa-file-export"></i> Экспортировать</a>
             </article>
           </div>
         </section>

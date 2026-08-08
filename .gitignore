@@ -7,6 +7,9 @@ website/public_html/config/local.php
 # Local toolchains downloaded for development
 .tools/
 
+# Staging folder for FileZilla uploads (regenerate via scripts/prepare-hosting-upload.sh)
+upload-to-hosting/
+
 # User uploads and runtime data
 website/public_html/uploads/avatars/*
 website/public_html/uploads/skins/*
@@ -71,3 +74,24 @@ server/usernamecache.json
 server/ops.json
 server/whitelist.json
 server/banned-*.json
+
+# Local deploy credentials (never commit)
+deploy.env
+**/.config/deepworld/
+
+# Local temp / regenerated staging
+.tmp/
+upload-to-hosting-code/
+launcher/squashfs-root/
+launcher/src-tauri/gen/
+
+# Tech mod Forge build
+tech/.gradle/
+tech/build/
+tech/run/
+tech/run-server/
+
+# Hosted launcher binaries (too large for GitHub; deploy via FTP)
+website/public_html/assets/launcher/*.AppImage
+website/public_html/assets/launcher/deepworld-launcher-*-linux-x64
+website/public_html/assets/launcher/deepworld-launcher-*-windows-x64.exe

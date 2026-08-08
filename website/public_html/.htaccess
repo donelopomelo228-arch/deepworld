@@ -2,6 +2,18 @@ DirectoryIndex index.php
 Options -Indexes
 RewriteEngine On
 
+# Прокинуть Authorization в PHP (нужно лаунчеру и Bridge).
+<IfModule mod_rewrite.c>
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+<IfModule mod_cgi.c>
+    CGIPassAuth On
+</IfModule>
+
 # Канонические адреса старых статических страниц
 RewriteRule ^pages/(privacy|terms|rules|team)\.html$ /pages/$1.php [R=301,L,NE]
 
@@ -10,8 +22,9 @@ RewriteRule ^community/?$ pages/forum.php [QSA,L,NC]
 RewriteRule ^servers/([a-z0-9-]+)/monitoring/?$ pages/monitoring.php?slug=$1 [QSA,L,NC]
 RewriteRule ^servers/([a-z0-9-]+)/?$ pages/server.php?slug=$1 [QSA,L,NC]
 
-# Внутренние каталоги не должны быть доступны из браузера
-RewriteRule ^(?:config|database|downloads|includes|scripts|PHPMailer)/ - [F,L,NC]
+# Внутренние каталоги закрыты. downloads/modpacks/ — публичный CDN модпаков.
+RewriteRule ^(?:config|database|includes|scripts|PHPMailer)/ - [F,L,NC]
+RewriteRule ^downloads/(?!modpacks/) - [F,L,NC]
 
 # Реальные публичные файлы и каталоги
 RewriteCond %{REQUEST_FILENAME} -f [OR]
@@ -22,13 +35,12 @@ RewriteRule ^ - [L]
 RewriteRule ^ pages/404.php [L]
 ErrorDocument 404 /pages/404.php
 
-<FilesMatch "^\.">
+# Опасные dotfiles. .gitignore и подобные в /downloads/modpacks/ должны отдаваться.
+<FilesMatch "(?i)^\.(?:htaccess|htpasswd|env)(\..*)?$">
     Require all denied
 </FilesMatch>
-<FilesMatch "(?i)\.(?:env|sql|log|zip|rar|7z|tar|gz|bak|old|dist|ini|md)$">
-    Require all denied
-</FilesMatch>
-<FilesMatch "(?i)^(?:README|structure|CHANGELOG|DEPLOYMENT|QA_REPORT|AUDIT_REPORT|VERSION).*$">
+# Секреты/дампы. ini/md не блокируем — нужны клиентам модпаков.
+<FilesMatch "(?i)\.(?:env|sql|log|bak|old|dist)$">
     Require all denied
 </FilesMatch>
 

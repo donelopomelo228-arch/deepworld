@@ -3,8 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/bootstrap.php';
 require_once app_path('includes/server_catalog.php');
 
-$pageTitle = 'Модовые серверы DeepWorld';
-$pageDescription = 'Модовые сборки DeepWorld: версии Minecraft, загрузчики, ключевые моды, требования и статус разработки.';
+$pageTitle = 'Серверы DeepWorld';
+$pageDescription = 'Серверы DeepWorld: модовые направления с установкой через официальный лаунчер.';
 $servers = deepworld_server_catalog();
 $statusLabels = deepworld_server_status_labels();
 $onlinePlayers = array_sum(array_map(static fn(array $server): int => $server['status'] === 'online' ? (int)$server['player_count'] : 0, $servers));
@@ -19,13 +19,16 @@ require_once app_path('includes/header.php');
 <main class="dw-public-page">
     <section class="dw-public-hero dw-modpack-hero">
         <div class="container dw-public-hero-inner">
-            <span class="dw-section-kicker">Модовые направления</span>
-            <h1>Выберите свою сборку</h1>
-            <p>Каждый сервер DeepWorld — отдельное игровое направление со своей прогрессией, набором модификаций и требованиями. Лаунчер установит нужную сборку автоматически.</p>
+            <span class="dw-section-kicker">Игровые серверы</span>
+            <h1>Модовые серверы</h1>
+            <p>Каждый сервер DeepWorld — свой мир и клиент. Скачайте лаунчер, выберите направление и играйте без ручной установки модов.</p>
             <div class="dw-inline-stats">
-                <div><strong><?= count($servers) ?></strong><span>модовых сборок</span></div>
+                <div><strong><?= count($servers) ?></strong><span>серверов</span></div>
                 <div><strong data-online-total><?= $onlinePlayers ?></strong><span>игроков онлайн</span></div>
                 <div><strong><?= count($versions) ?></strong><span>версий Minecraft</span></div>
+            </div>
+            <div class="dw-public-actions" style="margin-top:1.25rem">
+                <a class="btn btn-primary" href="/pages/launcher.php"><i class="fas fa-download"></i> Скачать лаунчер</a>
             </div>
         </div>
     </section>
@@ -33,7 +36,7 @@ require_once app_path('includes/header.php');
     <div class="container dw-public-content">
         <section class="dw-modpack-toolbar" aria-label="Фильтры серверов">
             <div class="dw-modpack-filter-group">
-                <button class="dw-filter-button active" type="button" data-server-filter="all">Все сборки</button>
+                <button class="dw-filter-button active" type="button" data-server-filter="all">Все серверы</button>
                 <?php foreach ($categories as $category): ?>
                     <button class="dw-filter-button" type="button" data-server-filter="<?= e(mb_strtolower($category)) ?>"><?= e($category) ?></button>
                 <?php endforeach; ?>
@@ -46,7 +49,7 @@ require_once app_path('includes/header.php');
                 <section class="dw-public-section dw-version-group" data-server-version-group>
                     <div class="dw-version-heading">
                         <div><span class="dw-section-kicker">Minecraft</span><h2><?= e($version) ?></h2></div>
-                        <span><?= count($items) ?> <?= count($items) === 1 ? 'сборка' : 'сборки' ?></span>
+                        <span><?= count($items) ?> <?= count($items) === 1 ? 'сервер' : 'сервера' ?></span>
                     </div>
                     <div class="dw-modpack-grid">
                         <?php foreach ($items as $server):
@@ -92,10 +95,10 @@ require_once app_path('includes/header.php');
         </div>
 
         <section class="dw-cta-card">
-            <div><span class="dw-section-kicker">Первый запуск</span><h2>Сборки устанавливаются автоматически</h2><p>Не скачивайте моды вручную. Официальный лаунчер выберет правильную версию Java, загрузчик и все файлы выбранного сервера.</p></div>
+            <div><span class="dw-section-kicker">Первый запуск</span><h2>Клиент сервера ставится через лаунчер</h2><p>Не скачивайте моды вручную. Официальный лаунчер подберёт Java, Forge и файлы выбранного сервера.</p></div>
             <div class="dw-public-actions">
                 <a class="btn btn-primary" href="/pages/launcher.php"><i class="fas fa-download"></i> Скачать лаунчер</a>
-                <a class="btn btn-outline" href="/pages/mods.php"><i class="fas fa-cubes"></i> Ключевые моды</a>
+                <a class="btn btn-outline" href="/api/register.php"><i class="fas fa-user-plus"></i> Регистрация</a>
             </div>
         </section>
     </div>

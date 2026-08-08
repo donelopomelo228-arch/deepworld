@@ -36,7 +36,10 @@ function support_priority_labels(): array
 
 function is_support_agent(): bool
 {
-    return in_array((string)($_SESSION['role'] ?? 'user'), ['support', 'moderator', 'admin'], true);
+    $role = (string) ($_SESSION['role'] ?? 'user');
+    return function_exists('user_role_is_staff')
+        ? user_role_is_staff($role)
+        : in_array($role, ['support', 'moderator', 'admin', 'helper', 'head_moderator', 'curator', 'game_designer'], true);
 }
 
 function require_support_agent(): void

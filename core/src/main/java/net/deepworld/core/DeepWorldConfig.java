@@ -21,7 +21,10 @@ public record DeepWorldConfig(
     boolean requireLauncherAuth,
     int authTimeoutSeconds,
     boolean allowConsoleCommands,
-    String permissionCommandTemplate
+    String permissionCommandTemplate,
+    String groupCommandTemplate,
+    String groupCommandPermanentTemplate,
+    String groupRevokeCommandTemplate
 ) {
     public static DeepWorldConfig fromEnvironment() {
         String api = env("DEEPWORLD_API_URL", "https://deepworld.site/api").replaceAll("/+$", "");
@@ -35,11 +38,15 @@ public record DeepWorldConfig(
             sanitize(instance, 100),
             boundedInt("DEEPWORLD_CYCLE_SECONDS", 10, 5, 300),
             boundedInt("DEEPWORLD_HEARTBEAT_SECONDS", 30, 10, 600),
-            boundedInt("DEEPWORLD_REQUEST_TIMEOUT_SECONDS", 8, 3, 60),
+            // Host PHP/DB can take 5–8s; keep headroom to avoid false timeouts.
+            boundedInt("DEEPWORLD_REQUEST_TIMEOUT_SECONDS", 20, 3, 60),
             bool("DEEPWORLD_REQUIRE_LAUNCHER_AUTH", false),
             boundedInt("DEEPWORLD_AUTH_TIMEOUT_SECONDS", 15, 5, 60),
             bool("DEEPWORLD_ALLOW_CONSOLE_COMMANDS", false),
-            env("DEEPWORLD_PERMISSION_COMMAND", "lp user {player} permission set {permission} true")
+            env("DEEPWORLD_PERMISSION_COMMAND", "lp user {player} permission set {permission} true"),
+            env("DEEPWORLD_GROUP_COMMAND", "lp user {player} parent addtemp {group} {duration}"),
+            env("DEEPWORLD_GROUP_COMMAND_PERMANENT", "lp user {player} parent add {group}"),
+            env("DEEPWORLD_GROUP_REVOKE_COMMAND", "lp user {player} parent remove {group}")
         );
     }
 

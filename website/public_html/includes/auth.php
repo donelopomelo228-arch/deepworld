@@ -258,7 +258,10 @@ function is_admin(): bool
 
 function is_support_staff(): bool
 {
-    return in_array(get_user_role(), ['support', 'moderator', 'admin'], true);
+    $role = get_user_role();
+    return function_exists('user_role_is_staff')
+        ? user_role_is_staff($role)
+        : in_array($role, ['support', 'moderator', 'admin', 'helper', 'head_moderator', 'curator', 'game_designer'], true);
 }
 
 function require_admin(): void

@@ -1,1 +1,4 @@
+# Корень downloads: индексация закрыта.
+# Публичные каталоги: modpacks/, launcher/ и runtime/ (свои .htaccess).
+Options -Indexes
 Require all denied

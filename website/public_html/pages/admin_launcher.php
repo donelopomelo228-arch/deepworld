@@ -4,7 +4,7 @@ require_once __DIR__ . '/../config/bootstrap.php';
 require_admin();
 
 $pageTitle = 'DeepWorld Launcher — управление';
-$pageDescription = 'Релизы приложения, модпаки, манифесты и отчёты DeepWorld Launcher.';
+$pageDescription = 'Релизы приложения, клиенты серверов и отчёты DeepWorld Launcher.';
 $pageRobots = 'noindex,nofollow';
 $message = '';
 $error = '';
@@ -15,6 +15,7 @@ $modpackReleases = [];
 $crashReports = [];
 $launcherEvents = [];
 $activeTokens = 0;
+$publisherConfigured = launcher_publish_token_configured();
 
 function launcher_admin_valid_url(string $url): bool
 {
@@ -95,7 +96,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $upload = $_FILES['manifest'] ?? null;
             if (is_array($upload) && (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
                 if ((int) $upload['error'] !== UPLOAD_ERR_OK) throw new RuntimeException('Не удалось загрузить manifest.json.');
-                if ((int) ($upload['size'] ?? 0) > 10 * 1024 * 1024) throw new RuntimeException('Манифест превышает 10 МБ.');
+                if ((int) ($upload['size'] ?? 0) > 25 * 1024 * 1024) throw new RuntimeException('Манифест превышает 25 МБ.');
                 $raw = file_get_contents((string) $upload['tmp_name']);
                 if (!is_string($raw)) throw new RuntimeException('Не удалось прочитать манифест.');
                 $decoded = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
@@ -179,16 +180,19 @@ require_once app_path('includes/header.php');
 ?>
 <main class="dw-account-page">
 <div class="container">
-<section class="dw-account-hero"><div><span class="dw-eyebrow"><i class="fas fa-rocket"></i> Launcher Backend</span><h1 class="dw-account-title">DeepWorld Launcher</h1><p class="dw-account-email">Приложение, модпаки, манифесты и диагностика запусков.</p></div><a class="btn btn-outline" href="/pages/admin.php"><i class="fas fa-arrow-left"></i> К панели</a></section>
+<section class="dw-account-hero"><div><span class="dw-eyebrow"><i class="fas fa-rocket"></i> Launcher Backend</span><h1 class="dw-account-title">DeepWorld Launcher</h1><p class="dw-account-email">Приложение, клиенты серверов и диагностика запусков.</p></div><a class="btn btn-outline" href="/pages/admin.php"><i class="fas fa-arrow-left"></i> К панели</a></section>
 <?php if ($message): ?><div class="dw-alert dw-alert-success"><i class="fas fa-circle-check"></i><div><?= e($message) ?></div></div><?php endif; ?>
 <?php if ($error): ?><div class="dw-alert dw-alert-error"><i class="fas fa-circle-exclamation"></i><div><?= e($error) ?></div></div><?php endif; ?>
 
 <section class="dw-stat-grid" style="margin:22px 0">
 <div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-desktop"></i></span><span class="dw-stat-value"><?= count($appReleases) ?></span><span class="dw-stat-label">Релизов приложения</span></div>
-<div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-cubes"></i></span><span class="dw-stat-value"><?= count($modpackReleases) ?></span><span class="dw-stat-label">Релизов модпаков</span></div>
+<div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-cubes"></i></span><span class="dw-stat-value"><?= count($modpackReleases) ?></span><span class="dw-stat-label">Клиентов серверов</span></div>
 <div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-laptop"></i></span><span class="dw-stat-value"><?= $activeTokens ?></span><span class="dw-stat-label">Активных устройств</span></div>
 <div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-bug"></i></span><span class="dw-stat-value"><?= count(array_filter($crashReports, fn($r) => empty($r['resolved_at']))) ?></span><span class="dw-stat-label">Новых ошибок</span></div>
+<div class="dw-stat-card"><span class="dw-stat-icon"><i class="fas fa-robot"></i></span><span class="dw-stat-value"><?= $publisherConfigured ? 'ON' : 'OFF' ?></span><span class="dw-stat-label">Автопубликация</span></div>
 </section>
+
+<div class="dw-alert <?= $publisherConfigured ? 'dw-alert-success' : 'dw-alert-warning' ?>"><i class="fas <?= $publisherConfigured ? 'fa-circle-check' : 'fa-triangle-exclamation' ?>"></i><div><strong>Автоматическая публикация релизов <?= $publisherConfigured ? 'включена' : 'не настроена' ?>.</strong><br><?= $publisherConfigured ? 'GitHub Actions может отправлять manifest.json в API сайта через /api/launcher/v1/publish.php.' : 'Добавьте LAUNCHER_PUBLISH_TOKEN в config/local.php и в GitHub Secret с именем DEEPWORLD_LAUNCHER_PUBLISH_TOKEN.' ?></div></div>
 
 <section class="dw-settings-card">
 <div class="dw-section-heading"><div><span class="dw-section-kicker">Desktop-приложение</span><h2>Новый релиз лаунчера</h2><p>Файл можно хранить на сайте, CDN или в другом HTTPS-хранилище.</p></div></div>
@@ -210,7 +214,7 @@ require_once app_path('includes/header.php');
 </section>
 
 <section class="dw-settings-card">
-<div class="dw-section-heading"><div><span class="dw-section-kicker">Модпаки</span><h2>Публикация сборки</h2><p>Manifest schema=2 описывает файлы, зеркала, Java, контрольные суммы и точный профиль запуска.</p></div><a class="btn btn-outline" href="/api/launcher/v1/health.php" target="_blank">Проверить API</a></div>
+<div class="dw-section-heading"><div><span class="dw-section-kicker">Серверы</span><h2>Публикация клиента</h2><p>Загрузите manifest.json клиента сервера. Технически это описание файлов сборки — для игрока это просто «клиент сервера».</p></div><a class="btn btn-outline" href="/api/launcher/v1/health.php" target="_blank">Проверить API</a></div>
 <form method="post" enctype="multipart/form-data" data-loading-form><?= csrf_field() ?><input type="hidden" name="action" value="save_modpack_release">
 <div class="dw-form-grid">
 <div class="dw-field"><label>Сервер</label><select name="server_id" required><?php foreach ($servers as $server): ?><option value="<?= (int)$server['id'] ?>"><?= e($server['name']) ?> (<?= e($server['slug']) ?>)</option><?php endforeach; ?></select></div>
@@ -223,11 +227,11 @@ require_once app_path('includes/header.php');
 <div class="dw-field"><label>Java</label><input type="number" min="8" max="30" name="java_major" value="21"></div>
 <div class="dw-field"><label>Минимум RAM, ГБ</label><input type="number" min="2" max="64" name="ram_min" value="6"></div>
 <div class="dw-field"><label>Рекомендуемая RAM, ГБ</label><input type="number" min="2" max="64" name="ram_recommended" value="8"></div>
-<div class="dw-field"><label>Manifest.json (schema=2)</label><input type="file" name="manifest" accept="application/json,.json" required><small>Перед публикацией проверьте через tools/validate_manifest.py.</small></div>
+<div class="dw-field"><label>Manifest.json (schema 2 или 3)</label><input type="file" name="manifest" accept="application/json,.json" required><small>Перед публикацией проверьте через launcher/tools/validate_manifest.py.</small></div>
 </div>
 <div class="dw-field" style="margin-top:16px"><label>Изменения сборки</label><textarea name="changelog" rows="4"></textarea></div>
 <label class="dw-check" style="margin-top:16px"><input type="checkbox" name="is_mandatory"><span>Обязательное обновление сборки</span></label>
-<div class="dw-public-actions" style="justify-content:flex-start"><button class="btn btn-primary" type="submit"><i class="fas fa-box-archive"></i> Сохранить модпак</button></div>
+<div class="dw-public-actions" style="justify-content:flex-start"><button class="btn btn-primary" type="submit"><i class="fas fa-box-archive"></i> Сохранить клиент</button></div>
 </form>
 </section>
 
@@ -235,9 +239,9 @@ require_once app_path('includes/header.php');
 <?php foreach ($appReleases as $release): ?><article class="dw-version-card"><div><h3><?= e($release['version']) ?> · <?= e(launcher_platform_labels()[$release['platform']] ?? $release['platform']) ?></h3><span><?= e($release['channel']) ?> · <?= !empty($release['is_published'])?'Опубликован':'Черновик' ?><?= !empty($release['is_mandatory'])?' · обязательный':'' ?></span></div><time><?= e((string)($release['published_at'] ?? $release['created_at'])) ?></time><p><?= nl2br(e((string)$release['changelog'])) ?></p><div class="dw-public-actions" style="justify-content:flex-start"><a class="btn btn-outline" href="<?= e($release['download_url']) ?>">Файл</a><form method="post" onsubmit="return confirm('Удалить релиз?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_app_release"><input type="hidden" name="id" value="<?= (int)$release['id'] ?>"><button class="btn btn-outline" type="submit">Удалить</button></form></div></article><?php endforeach; ?>
 <?php if (!$appReleases): ?><div class="dw-empty-state"><p>Релизов приложения пока нет.</p></div><?php endif; ?></div></section>
 
-<section class="dw-panel" style="margin-top:22px"><div class="dw-panel-heading"><h2>Релизы модпаков</h2></div><div class="dw-version-list">
-<?php foreach ($modpackReleases as $release): ?><article class="dw-version-card"><div><h3><?= e($release['server_name']) ?> · <?= e($release['release_version']) ?></h3><span><?= e($release['channel']) ?> · <?= e($release['status']) ?> · <?= number_format((int)$release['total_size']/1024/1024,1,',',' ') ?> МБ · <?= (int)$release['total_files'] ?> файлов</span></div><time><?= e((string)($release['published_at'] ?? $release['created_at'])) ?></time><p><?= nl2br(e((string)$release['changelog'])) ?></p><div class="dw-public-actions" style="justify-content:flex-start"><form method="post" onsubmit="return confirm('Удалить релиз модпака?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_modpack_release"><input type="hidden" name="id" value="<?= (int)$release['id'] ?>"><button class="btn btn-outline" type="submit">Удалить</button></form></div></article><?php endforeach; ?>
-<?php if (!$modpackReleases): ?><div class="dw-empty-state"><p>Манифесты модпаков ещё не опубликованы.</p></div><?php endif; ?></div></section>
+<section class="dw-panel" style="margin-top:22px"><div class="dw-panel-heading"><h2>Опубликованные клиенты</h2></div><div class="dw-version-list">
+<?php foreach ($modpackReleases as $release): ?><article class="dw-version-card"><div><h3><?= e($release['server_name']) ?> · <?= e($release['release_version']) ?></h3><span><?= e($release['channel']) ?> · <?= e($release['status']) ?> · <?= number_format((int)$release['total_size']/1024/1024,1,',',' ') ?> МБ · <?= (int)$release['total_files'] ?> файлов</span></div><time><?= e((string)($release['published_at'] ?? $release['created_at'])) ?></time><p><?= nl2br(e((string)$release['changelog'])) ?></p><div class="dw-public-actions" style="justify-content:flex-start"><form method="post" onsubmit="return confirm('Удалить клиент сервера?')"><?= csrf_field() ?><input type="hidden" name="action" value="delete_modpack_release"><input type="hidden" name="id" value="<?= (int)$release['id'] ?>"><button class="btn btn-outline" type="submit">Удалить</button></form></div></article><?php endforeach; ?>
+<?php if (!$modpackReleases): ?><div class="dw-empty-state"><p>Клиенты серверов ещё не опубликованы.</p></div><?php endif; ?></div></section>
 
 <section class="dw-panel" style="margin-top:22px"><div class="dw-panel-heading"><h2>Последние события лаунчера</h2></div><div class="dw-activity-list">
 <?php foreach ($launcherEvents as $event): ?><article class="dw-activity-item"><span class="dw-activity-dot"></span><div><strong><?= e($event['event_type']) ?> · <?= e($event['username'] ?? 'Гость') ?></strong><time><?= e($event['created_at']) ?><?= !empty($event['server_slug']) ? ' · ' . e($event['server_slug']) : '' ?><?= !empty($event['app_version']) ? ' · v' . e($event['app_version']) : '' ?></time><?php if (!empty($event['message'])): ?><p><?= e(mb_substr((string)$event['message'],0,240)) ?></p><?php endif; ?></div></article><?php endforeach; ?>

@@ -24,7 +24,7 @@ function deepworld_server_defaults(): array
         'tagline' => 'Модовая сборка DeepWorld',
         'description' => '',
         'full_description' => '',
-        'ip_address' => 'play.deepworld.site',
+        'ip_address' => '127.0.0.1',
         'port' => 25565,
         'status' => 'development',
         'player_count' => 0,
@@ -103,8 +103,6 @@ function deepworld_normalize_server(array $row, array $base = []): array
 function deepworld_server_catalog(): array
 {
     $fallback = deepworld_servers_fallback();
-    $fallbackBySlug = [];
-    foreach ($fallback as $item) $fallbackBySlug[(string)$item['slug']] = $item;
 
     if (!db_table_exists('servers')) {
         return array_map(static fn(array $item): array => deepworld_normalize_server($item), $fallback);
@@ -112,31 +110,33 @@ function deepworld_server_catalog(): array
 
     try {
         $rows = db()->query('SELECT * FROM servers ORDER BY sort_order ASC, id ASC')->fetchAll(PDO::FETCH_ASSOC);
-        if (!$rows) return array_map(static fn(array $item): array => deepworld_normalize_server($item), $fallback);
-
-        $legacyMap = [
-            'survival' => 'industrial',
-            'creative' => 'arcana',
-            'minigames' => 'frontier',
-        ];
-        $legacyNames = ['Основной мир', 'DeepWorld Survival', 'Творческий мир', 'Мини-игры', 'DeepWorld Adventure', 'DeepWorld Events'];
-        $result = [];
-        foreach ($rows as $row) {
-            $slug = (string)($row['slug'] ?? '');
-            $base = $fallbackBySlug[$slug] ?? [];
-            if (!$base && isset($legacyMap[$slug]) && in_array((string)($row['name'] ?? ''), $legacyNames, true)) {
-                $base = $fallbackBySlug[$legacyMap[$slug]] ?? [];
-                $runtime = [
-                    'id' => $row['id'] ?? 0,
-                    'status' => $row['status'] ?? $base['status'] ?? 'development',
-                    'player_count' => $row['player_count'] ?? 0,
-                    'max_players' => $row['max_players'] ?? $base['max_players'] ?? 100,
-                ];
-                $row = array_merge($base, $runtime);
-            }
-            $result[] = deepworld_normalize_server($row, $base);
+        if (!$rows) {
+            return array_map(static fn(array $item): array => deepworld_normalize_server($item), $fallback);
         }
-        usort($result, static fn(array $a, array $b): int => [(int)$a['sort_order'], (int)$a['id']] <=> [(int)$b['sort_order'], (int)$b['id']]);
+
+        $bySlug = [];
+        foreach ($rows as $row) {
+            $merged = deepworld_apply_project_server_template($row);
+            if ($merged === null) {
+                continue;
+            }
+            $slug = (string) $merged['slug'];
+            // Один slug — одна карточка (берём запись с меньшим id как основную).
+            if (!isset($bySlug[$slug]) || (int) ($merged['id'] ?? 0) < (int) ($bySlug[$slug]['id'] ?? PHP_INT_MAX)) {
+                $bySlug[$slug] = $merged;
+            }
+        }
+
+        // Гарантируем оба направления, даже если в БД остался только один старый сервер.
+        foreach ($fallback as $item) {
+            $slug = (string) $item['slug'];
+            if (!isset($bySlug[$slug])) {
+                $bySlug[$slug] = $item;
+            }
+        }
+
+        $result = array_map(static fn(array $item): array => deepworld_normalize_server($item), array_values($bySlug));
+        usort($result, static fn(array $a, array $b): int => [(int) $a['sort_order'], (int) $a['id']] <=> [(int) $b['sort_order'], (int) $b['id']]);
         return $result;
     } catch (Throwable $e) {
         error_log('Server catalog: ' . $e->getMessage());

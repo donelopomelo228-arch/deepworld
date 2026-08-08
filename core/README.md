@@ -34,6 +34,9 @@ DEEPWORLD_REQUIRE_LAUNCHER_AUTH=true
 DEEPWORLD_AUTH_TIMEOUT_SECONDS=15
 DEEPWORLD_ALLOW_CONSOLE_COMMANDS=false
 DEEPWORLD_PERMISSION_COMMAND=lp user {player} permission set {permission} true
+DEEPWORLD_GROUP_COMMAND=lp user {player} parent addtemp {group} {duration}
+DEEPWORLD_GROUP_COMMAND_PERMANENT=lp user {player} parent add {group}
+DEEPWORLD_GROUP_REVOKE_COMMAND=lp user {player} parent remove {group}
 ```
 
 Keep `DEEPWORLD_REQUIRE_LAUNCHER_AUTH=false` while initially testing the pack.
@@ -42,7 +45,8 @@ the Bridge token is configured, and the website endpoint is reachable.
 
 The Bridge token is sufficient for command polling, monitoring and game-session
 validation. Keep `DEEPWORLD_ALLOW_CONSOLE_COMMANDS=false` unless
-unrestricted remote console execution is explicitly required.
+LuckPerms maintenance via Bridge `run_console` is explicitly required.
+Shop privileges use trusted `grant_group` (template `DEEPWORLD_GROUP_COMMAND`) and do not need open console.
 
 ## Authentication flow
 

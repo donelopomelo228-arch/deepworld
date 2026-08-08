@@ -9,6 +9,7 @@
 | `website/` | Сайт, личный кабинет, API лаунчера, мониторинг и Bridge |
 | `launcher/` | Tauri / React / Rust desktop-лаунчер |
 | `core/` | Собственный Forge-мод DeepWorld Core для Minecraft 1.20.1 |
+| `tech/` | DeepWorld Tech — полный McTech-scope (машины, gear, gens, экономика); см. `tech/TECH_ROADMAP.md` |
 | `industrial/` | Импорт, аудит и публикация Industrial-модпака |
 | `server/` | Воспроизводимая конфигурация игрового сервера |
 | `devops/` | Развёртывание, CI/CD и резервное копирование |

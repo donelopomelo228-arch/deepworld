@@ -119,6 +119,34 @@ function safe_internal_path(mixed $value, string $fallback = '/pages/dashboard.p
 function request_header(string $name): ?string
 {
     $key = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
-    $value = $_SERVER[$key] ?? null;
-    return is_string($value) && $value !== '' ? trim($value) : null;
+    $candidates = [
+        $_SERVER[$key] ?? null,
+        $_SERVER['REDIRECT_' . $key] ?? null,
+    ];
+
+    // Apache CGI/FastCGI (в т.ч. Timeweb) часто не прокидывает Authorization в PHP.
+    if (strcasecmp($name, 'Authorization') === 0) {
+        $candidates[] = $_SERVER['HTTP_AUTHORIZATION'] ?? null;
+        $candidates[] = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null;
+        $candidates[] = $_SERVER['Authorization'] ?? null;
+    }
+
+    foreach ($candidates as $value) {
+        if (is_string($value) && trim($value) !== '') {
+            return trim($value);
+        }
+    }
+
+    if (function_exists('getallheaders')) {
+        $headers = getallheaders();
+        if (is_array($headers)) {
+            foreach ($headers as $headerName => $value) {
+                if (is_string($headerName) && strcasecmp($headerName, $name) === 0 && is_string($value) && trim($value) !== '') {
+                    return trim($value);
+                }
+            }
+        }
+    }
+
+    return null;
 }

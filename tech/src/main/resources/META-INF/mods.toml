@@ -1,0 +1,24 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="deepworldtech"
+version="${mod_version}"
+displayName="DeepWorld Tech"
+authors="DeepWorld"
+description='''Авторский индустриальный мод DeepWorld (ответ McTech): прогрессия, механизмы, снаряжение, генераторы, экономика и интеграции пака.'''
+
+[[dependencies.deepworldtech]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.deepworldtech]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

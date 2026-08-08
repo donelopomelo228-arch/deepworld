@@ -66,7 +66,9 @@
         });
 
         document.addEventListener('click', () => {
-            qsa('.dw-nav-dropdown.is-open, .user-dropdown.is-open').forEach((item) => item.classList.remove('is-open'));
+            qsa('.dw-nav-dropdown.is-open, .user-dropdown.is-open, .dw-live-menu.is-open').forEach((item) => item.classList.remove('is-open'));
+            qsa('[data-site-monitor-toggle]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+            qsa('[data-site-monitor-dropdown]').forEach((panel) => panel.setAttribute('aria-hidden', 'true'));
         });
 
         const updateHeader = () => header?.classList.toggle('is-scrolled', window.scrollY > 12);
@@ -507,9 +509,15 @@
         };
 
         const showStart = () => {
+            currentTicket = null;
             start.hidden = false;
             chat.hidden = true;
-            currentTicket = null;
+            start.style.removeProperty('display');
+            chat.style.removeProperty('display');
+            root.classList.remove('is-chat');
+            root.classList.add('is-start');
+            panel?.classList.remove('is-chat');
+            panel?.classList.add('is-start');
         };
 
         const renderTicket = (ticket) => {
@@ -519,6 +527,12 @@
             if (ticketId) localStorage.setItem('dwSupportTicket', String(ticketId));
             start.hidden = true;
             chat.hidden = false;
+            start.style.removeProperty('display');
+            chat.style.removeProperty('display');
+            root.classList.add('is-chat');
+            root.classList.remove('is-start');
+            panel?.classList.add('is-chat');
+            panel?.classList.remove('is-start');
             number.textContent = ticket.number || '';
             subject.textContent = ticket.subject || '';
             status.textContent = ticket.status_label || ticket.status || '';
@@ -528,10 +542,15 @@
             requestAnimationFrame(() => { messages.scrollTop = messages.scrollHeight; });
             const textarea = qs('textarea', replyForm);
             const submit = qs('button[type="submit"]', replyForm);
+            const composer = qs('[data-support-composer]', root);
+            const closedNote = qs('[data-support-closed-note]', root);
             const closed = ticket.status === 'closed';
             if (textarea) textarea.disabled = closed;
             if (submit) submit.disabled = closed;
-            qs('[data-support-close-ticket]', root).hidden = closed;
+            if (composer) composer.hidden = closed;
+            if (closedNote) closedNote.hidden = !closed;
+            const closeTicketBtn = qs('[data-support-close-ticket]', root);
+            if (closeTicketBtn) closeTicketBtn.hidden = closed;
         };
 
         const loadTicket = async () => {
@@ -552,7 +571,7 @@
         };
 
         toggle?.addEventListener('click', () => setOpen(!root.classList.contains('is-open')));
-        qs('[data-support-close]', root)?.addEventListener('click', () => setOpen(false));
+        qsa('[data-support-close]', root).forEach((btn) => btn.addEventListener('click', () => setOpen(false)));
         document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && root.classList.contains('is-open')) setOpen(false); });
 
         createForm?.addEventListener('submit', async (event) => {
@@ -928,28 +947,92 @@
         });
     }
 
-    function initMiniMonitoring() {
-        const root = qs('[data-mini-monitor]');
-        if (!root) return;
-        const list = qs('[data-mini-monitor-list]', root);
-        const total = qs('[data-mini-monitor-total]', root);
-        const capacity = qs('[data-mini-monitor-capacity]', root);
-        const ring = qs('[data-mini-monitor-ring]', root);
-        const updated = qs('[data-mini-monitor-updated]', root);
-        let lastTotal = 0;
+    function pickPrimaryServer(servers) {
+        if (!Array.isArray(servers) || !servers.length) return null;
+        const featured = servers.find((s) => s.is_featured && s.status === 'online');
+        const online = servers.find((s) => s.status === 'online');
+        return featured || online || servers[0];
+    }
 
-        const animateTotal = (next) => {
-            const start = lastTotal;
-            const began = performance.now();
-            const duration = 520;
-            const tick = (now) => {
-                const progress = Math.min(1, (now - began) / duration);
-                const eased = 1 - Math.pow(1 - progress, 3);
-                total.textContent = String(Math.round(start + (next - start) * eased));
-                if (progress < 1) requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-            lastTotal = next;
+    function applyLiveMonitorUi(server, totalOnline) {
+        const online = server && server.status === 'online' && server.fresh !== false;
+        const statusLabel = server ? (server.status_label || server.status || '—') : 'нет данных';
+        const players = server ? Math.max(0, Number(server.players || 0)) : Number(totalOnline || 0);
+        const maxPlayers = server ? Math.max(0, Number(server.max_players || 0)) : 0;
+        const tps = server && server.tps != null ? Number(server.tps).toFixed(1) : '—';
+        const mspt = server && server.mspt != null ? `${Number(server.mspt).toFixed(1)} ms` : '—';
+
+        document.querySelectorAll('[data-header-monitor]').forEach((el) => {
+            el.classList.toggle('is-online', !!online);
+            el.classList.toggle('is-offline', !online);
+            const label = qs('[data-header-monitor-label]', el);
+            const playersEl = qs('[data-header-monitor-players]', el);
+            const tpsEl = qs('[data-header-monitor-tps]', el);
+            if (label) label.textContent = online ? (server.name || 'Онлайн') : 'Оффлайн';
+            if (playersEl) playersEl.textContent = String(players);
+            if (tpsEl) tpsEl.textContent = tps;
+        });
+
+        document.querySelectorAll('[data-home-monitor]').forEach((el) => {
+            el.classList.toggle('is-online', !!online);
+            el.classList.toggle('is-offline', !online);
+            if (server && server.status) {
+                el.classList.remove('is-online', 'is-offline', 'is-maintenance', 'is-starting');
+                el.classList.add(`is-${server.status}`);
+            }
+            const status = qs('[data-home-monitor-status]', el);
+            const name = qs('[data-home-monitor-name]', el);
+            const playersEl = qs('[data-home-monitor-players]', el);
+            const capacity = qs('[data-home-monitor-capacity]', el);
+            const tpsEl = qs('[data-home-monitor-tps]', el);
+            const msptEl = qs('[data-home-monitor-mspt]', el);
+            const slotsEl = qs('[data-home-monitor-slots]', el);
+            if (status) {
+                status.textContent = statusLabel;
+                status.className = `dw-status-badge is-${server ? (server.status || 'offline') : 'offline'}`;
+            }
+            if (name && server && server.name) name.textContent = server.name;
+            if (playersEl) playersEl.textContent = String(players);
+            if (capacity) capacity.textContent = maxPlayers ? ` / ${maxPlayers}` : '';
+            if (tpsEl) tpsEl.textContent = tps;
+            if (msptEl) msptEl.textContent = mspt;
+            if (slotsEl) slotsEl.textContent = maxPlayers > 0 ? String(Math.max(0, maxPlayers - players)) : '—';
+        });
+    }
+
+    function initSiteMonitoring() {
+        const root = qs('[data-site-monitor]');
+        if (!root) return;
+
+        const toggle = qs('[data-site-monitor-toggle]', root);
+        const dropdown = qs('[data-site-monitor-dropdown]', root);
+        const list = qs('[data-site-monitor-list]', root);
+        const total = qs('[data-site-monitor-total]', root);
+        const label = qs('[data-site-monitor-label]', root);
+        const updated = qs('[data-site-monitor-updated]', root);
+        const dot = qs('[data-site-monitor-dot]', root);
+
+        const setOpen = (open) => {
+            root.classList.toggle('is-open', open);
+            toggle?.setAttribute('aria-expanded', String(open));
+            dropdown?.setAttribute('aria-hidden', String(!open));
+        };
+
+        toggle?.addEventListener('click', (event) => {
+            event.stopPropagation();
+            qsa('.dw-notification-menu.is-open, .user-dropdown.is-open').forEach((item) => item.classList.remove('is-open'));
+            setOpen(!root.classList.contains('is-open'));
+        });
+        dropdown?.addEventListener('click', (event) => event.stopPropagation());
+        document.addEventListener('click', () => setOpen(false));
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') setOpen(false);
+        });
+
+        const statusTone = (status) => {
+            if (status === 'online') return 'is-online';
+            if (status === 'starting' || status === 'maintenance') return 'is-warn';
+            return 'is-offline';
         };
 
         const load = async () => {
@@ -957,53 +1040,81 @@
                 const payload = await deepworldApi('/api/monitoring.php');
                 const servers = (payload.servers || []).slice(0, 8);
                 const totalOnline = Number(payload.total_online || 0);
-                const totalCapacity = servers.reduce((sum, server) => sum + Math.max(0, Number(server.max_players || 0)), 0);
-                const loadPercent = totalCapacity > 0 ? Math.min(100, totalOnline / totalCapacity * 100) : 0;
-                animateTotal(totalOnline);
-                if (capacity) capacity.textContent = `из ${totalCapacity} доступных мест`;
-                if (ring) ring.style.setProperty('--monitor-angle', `${loadPercent * 3.6}deg`);
-                if (updated) updated.textContent = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(payload.updated_at || Date.now()));
+                const onlineCount = servers.filter((server) => server.status === 'online').length;
+
+                if (total) total.textContent = String(totalOnline);
+                if (label) label.textContent = onlineCount > 0 ? 'Онлайн' : 'Серверы';
+                if (updated) {
+                    updated.textContent = new Intl.DateTimeFormat('ru-RU', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                    }).format(new Date(payload.updated_at || Date.now()));
+                }
+                root.classList.toggle('is-live', totalOnline > 0 || onlineCount > 0);
+                if (dot) dot.className = `dw-live-dot${onlineCount > 0 ? ' is-on' : ''}`;
 
                 list.innerHTML = '';
+                if (!servers.length) {
+                    list.innerHTML = '<div class="dw-live-empty">Серверы пока не добавлены</div>';
+                    return;
+                }
+
                 servers.forEach((server) => {
                     const players = Math.max(0, Number(server.players || 0));
                     const maxPlayers = Math.max(0, Number(server.max_players || 0));
-                    const percent = maxPlayers > 0 ? Math.min(100, players / maxPlayers * 100) : 0;
-                    const link = document.createElement('a');
-                    link.href = server.monitoring_url;
-                    link.className = `dw-footer-monitor-server is-${server.status}`;
-                    link.innerHTML = `
-                        <div class="dw-footer-monitor-card-head">
-                            <span class="dw-footer-monitor-status"><i></i><em></em></span>
-                            <span class="dw-footer-monitor-version"></span>
-                        </div>
-                        <div class="dw-footer-monitor-card-main">
-                            <span class="dw-footer-monitor-server-icon"><i class="fas fa-cubes"></i></span>
-                            <div><strong></strong><small></small></div>
-                            <span class="dw-footer-monitor-count"><b></b><small></small></span>
-                        </div>
-                        <span class="dw-footer-monitor-progress"><i></i></span>
-                        <div class="dw-footer-monitor-card-foot"><span></span><i class="fas fa-arrow-right"></i></div>`;
-                    qs('.dw-footer-monitor-status em', link).textContent = server.status_label;
-                    qs('.dw-footer-monitor-version', link).textContent = server.version || 'Minecraft';
-                    qs('.dw-footer-monitor-card-main strong', link).textContent = server.name;
-                    qs('.dw-footer-monitor-card-main small', link).textContent = server.motd || server.message || (server.fresh ? 'Данные получены от сервера' : 'Ожидание подключения мониторинга');
-                    qs('.dw-footer-monitor-count b', link).textContent = String(players);
-                    qs('.dw-footer-monitor-count small', link).textContent = `/${maxPlayers}`;
-                    qs('.dw-footer-monitor-progress i', link).style.width = `${percent}%`;
-                    qs('.dw-footer-monitor-card-foot span', link).textContent = server.fresh ? 'Данные актуальны' : 'Статический статус';
-                    list.appendChild(link);
+                    const rawName = String(server.name || 'Сервер');
+                    const shortName = rawName.replace(/^DeepWorld\s+/i, '').trim() || rawName;
+                    const row = document.createElement('a');
+                    row.href = server.monitoring_url || '/pages/monitoring.php';
+                    row.className = `dw-live-row ${statusTone(server.status)}`;
+                    row.innerHTML = `
+                        <span class="dw-live-row-dot" aria-hidden="true"></span>
+                        <span class="dw-live-row-main">
+                            <strong></strong>
+                            <small></small>
+                        </span>
+                        <span class="dw-live-row-count"></span>`;
+                    qs('.dw-live-row-main strong', row).textContent = shortName;
+                    qs('.dw-live-row-main small', row).textContent = server.status_label || server.status || '—';
+                    qs('.dw-live-row-count', row).textContent = maxPlayers > 0 ? `${players}/${maxPlayers}` : String(players);
+                    list.appendChild(row);
                 });
-                if (!servers.length) list.innerHTML = '<div class="dw-footer-monitoring-empty"><i class="fas fa-server"></i><span>Серверы пока не добавлены.</span></div>';
-                root.classList.add('is-ready');
             } catch (error) {
-                console.warn('Mini monitoring:', error);
-                list.innerHTML = '<div class="dw-footer-monitoring-empty"><i class="fas fa-triangle-exclamation"></i><span>Мониторинг временно недоступен.</span></div>';
+                console.warn('Site monitoring:', error);
+                if (total) total.textContent = '0';
+                if (label) label.textContent = 'Серверы';
+                list.innerHTML = '<div class="dw-live-empty">Мониторинг временно недоступен</div>';
+                root.classList.remove('is-live');
+            }
+        };
+
+        load();
+        const timer = setInterval(load, 60000);
+        window.addEventListener('beforeunload', () => clearInterval(timer), { once: true });
+    }
+
+    function initHeaderMonitoring() {
+        // Replaced by initSiteMonitoring() header dropdown.
+    }
+
+    function initHomeMonitoring() {
+        if (!qs('[data-home-monitor]')) return;
+        const load = async () => {
+            try {
+                const payload = await deepworldApi('/api/monitoring.php');
+                applyLiveMonitorUi(pickPrimaryServer(payload.servers || []), payload.total_online);
+            } catch (error) {
+                console.warn('Home monitoring:', error);
+                applyLiveMonitorUi(null, 0);
             }
         };
         load();
         const timer = setInterval(load, 60000);
         window.addEventListener('beforeunload', () => clearInterval(timer), { once: true });
+    }
+
+    function initMiniMonitoring() {
+        // Legacy footer widget removed.
     }
 
     function initMonitoringPage() {
@@ -1044,8 +1155,11 @@
                 const payload = await deepworldApi(`/api/monitoring.php${slug ? `?slug=${encodeURIComponent(slug)}` : ''}`);
                 if (slug && payload.server) applyServer(payload.server);
                 else {
-                    (payload.servers || []).forEach(applyServer);
+                    const servers = payload.servers || [];
+                    servers.forEach(applyServer);
                     const total = qs('[data-monitor-total]', root); if (total) total.textContent = String(payload.total_online || 0);
+                    const onlineCount = qs('[data-monitor-online-count]', root);
+                    if (onlineCount) onlineCount.textContent = String(servers.filter((s) => s.status === 'online').length);
                 }
             } catch (error) { console.warn('Monitoring:', error); }
             finally { loading = false; qsa('[data-monitor-refresh]', root).forEach((button) => button.classList.remove('is-loading')); }
@@ -1090,7 +1204,8 @@
             const icon = document.createElement('span');
             icon.className = `dw-notification-icon is-${item.type || 'system'}`;
             const iconNode = document.createElement('i');
-            iconNode.className = `fas ${item.icon || 'fa-bell'}`;
+            const rawIcon = String(item.icon || 'fa-bell').replace(/^fa(s|r|b|solid|regular|brands)\s+/i, '');
+            iconNode.className = `fa-solid ${rawIcon.startsWith('fa-') ? rawIcon : 'fa-bell'}`;
             icon.appendChild(iconNode);
 
             const copy = document.createElement('div');
@@ -1173,6 +1288,9 @@
 
         toggle?.addEventListener('click', (event) => {
             event.stopPropagation();
+            qsa('.dw-live-menu.is-open').forEach((item) => item.classList.remove('is-open'));
+            qsa('[data-site-monitor-toggle]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+            qsa('[data-site-monitor-dropdown]').forEach((panel) => panel.setAttribute('aria-hidden', 'true'));
             const open = !menu.classList.contains('is-open');
             menu.classList.toggle('is-open', open);
             toggle.setAttribute('aria-expanded', String(open));
@@ -1216,6 +1334,265 @@
         window.addEventListener('beforeunload', () => window.clearInterval(timer), { once: true });
     }
 
+    function initShopPage() {
+        const root = qs('[data-shop-page]');
+        if (!root) return;
+
+        const search = qs('[data-shop-search]', root);
+        const tiles = qsa('[data-shop-tile]', root);
+        if (search && tiles.length) {
+            search.addEventListener('input', () => {
+                const q = search.value.trim().toLowerCase();
+                tiles.forEach((tile) => {
+                    const name = (tile.dataset.shopName || '').toLowerCase();
+                    tile.classList.toggle('is-hidden', q !== '' && !name.includes(q));
+                });
+            });
+        }
+
+        const modal = qs('[data-shop-modal]', root);
+        if (!modal) return;
+
+        const dialog = qs('.dw-shop-modal-dialog', modal);
+        const title = qs('[data-shop-modal-title]', modal);
+        const blurb = qs('[data-shop-modal-blurb]', modal);
+        const duration = qs('[data-shop-modal-duration]', modal);
+        const price = qs('[data-shop-modal-price]', modal);
+        const features = qs('[data-shop-modal-features]', modal);
+        const visual = qs('[data-shop-modal-visual]', modal);
+        const icon = qs('[data-shop-modal-icon]', modal);
+        const rank = qs('[data-shop-modal-rank]', modal);
+        const fieldTier = qs('[data-shop-field-tier]', modal);
+        const fieldAmount = qs('[data-shop-field-amount]', modal);
+        const payDeepliks = qs('[data-shop-pay-deepliks]', modal);
+        const loginLink = qs('[data-shop-login]', modal);
+        const balance = Number(root.dataset.shopBalance || 0);
+        const server = root.dataset.shopServer || '';
+        let lastFocus = null;
+
+        const closeModal = () => {
+            modal.hidden = true;
+            document.body.classList.remove('dw-shop-modal-open');
+            if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+        };
+
+        const openModal = (button) => {
+            lastFocus = button;
+            const tier = button.dataset.tier || '';
+            const name = button.dataset.name || tier;
+            const amount = Number(button.dataset.price || 0);
+            let featureList = [];
+            try { featureList = JSON.parse(button.dataset.features || '[]'); } catch (_) { featureList = []; }
+
+            if (title) title.textContent = `[${name}] аккаунт`;
+            if (blurb) blurb.textContent = button.dataset.blurb || '';
+            if (duration) duration.textContent = button.dataset.duration || '30 дней';
+            if (price) price.textContent = String(amount);
+            if (rank) rank.textContent = name;
+            if (visual) visual.dataset.rank = tier;
+            if (icon) icon.className = `fas ${button.dataset.icon || 'fa-crown'}`;
+            if (features) {
+                features.innerHTML = '';
+                featureList.forEach((item) => {
+                    const li = document.createElement('li');
+                    li.textContent = item;
+                    features.appendChild(li);
+                });
+            }
+            if (fieldTier) fieldTier.value = tier;
+            if (fieldAmount) fieldAmount.value = String(amount);
+            if (payDeepliks) {
+                const enough = balance >= amount;
+                payDeepliks.disabled = !enough;
+                const deepliksLabel = qs('[data-shop-pay-deepliks-label]', modal);
+                if (deepliksLabel) deepliksLabel.textContent = enough ? 'Дипликами' : 'Дипликами (недостаточно)';
+                if (!enough) {
+                    const card = modal.querySelector('input[name="pay_method"][value="card"]');
+                    if (card) card.checked = true;
+                }
+            }
+            if (loginLink) {
+                loginLink.href = `/api/login.php?redirect=${encodeURIComponent(`/pages/donate.php?cat=privileges&server=${server}#product-${tier}`)}`;
+            }
+
+            modal.hidden = false;
+            document.body.classList.add('dw-shop-modal-open');
+            (qs('[data-shop-close]', modal) || dialog)?.focus?.();
+            qs('[data-shop-submit]', modal)?.focus?.();
+        };
+
+        qsa('[data-shop-open]', root).forEach((button) => {
+            button.addEventListener('click', () => openModal(button));
+        });
+        qsa('[data-shop-close]', modal).forEach((node) => {
+            node.addEventListener('click', closeModal);
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !modal.hidden) closeModal();
+        });
+
+        const hash = window.location.hash.replace(/^#/, '');
+        if (hash.startsWith('product-')) {
+            const key = hash.slice('product-'.length);
+            const trigger = qs(`[data-shop-open][data-tier="${CSS.escape(key)}"]`, root);
+            if (trigger) openModal(trigger);
+        }
+    }
+
+    function initMinecraftSkinPreviews() {
+        const canvases = qsa('[data-skin-preview]');
+        if (!canvases.length) return;
+
+        const allowed = new Set(['64x64', '64x32', '128x128', '128x64', '256x256', '256x128', '512x512', '512x256']);
+
+        const drawPart = (ctx, img, sx, sy, sw, sh, dx, dy, dw, dh) => {
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+        };
+
+        const failCanvas = (canvas, text) => {
+            const node = document.createElement('div');
+            node.className = 'dw-cabinet-skin-empty';
+            node.innerHTML = `<i class="fas fa-triangle-exclamation"></i><span>${text}</span>`;
+            canvas.replaceWith(node);
+        };
+
+        canvases.forEach((canvas) => {
+            const src = canvas.getAttribute('data-skin-preview');
+            if (!src) return;
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => {
+                try {
+                    const key = `${img.naturalWidth}x${img.naturalHeight}`;
+                    if (!allowed.has(key)) {
+                        failCanvas(canvas, 'Некорректный размер скина');
+                        return;
+                    }
+                    const scale = 6;
+                    const w = 16 * scale;
+                    const h = 32 * scale;
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d', { alpha: true });
+                    if (!ctx) return;
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.imageSmoothingEnabled = false;
+
+                    const unit = Math.max(1, Math.floor(img.naturalWidth / 64));
+                    const u = (v) => v * unit;
+                    const isLegacy = img.naturalHeight * 2 === img.naturalWidth;
+
+                    drawPart(ctx, img, u(8), u(8), u(8), u(8), 4 * scale, 0 * scale, 8 * scale, 8 * scale);
+                    drawPart(ctx, img, u(20), u(20), u(8), u(12), 4 * scale, 8 * scale, 8 * scale, 12 * scale);
+                    drawPart(ctx, img, u(44), u(20), u(4), u(12), 0 * scale, 8 * scale, 4 * scale, 12 * scale);
+                    if (isLegacy) {
+                        ctx.save();
+                        ctx.translate(16 * scale, 0);
+                        ctx.scale(-1, 1);
+                        drawPart(ctx, img, u(44), u(20), u(4), u(12), 0 * scale, 8 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(4), u(20), u(4), u(12), 4 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        ctx.restore();
+                        drawPart(ctx, img, u(4), u(20), u(4), u(12), 4 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(4), u(20), u(4), u(12), 8 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(40), u(8), u(8), u(8), 4 * scale, 0 * scale, 8 * scale, 8 * scale);
+                    } else {
+                        drawPart(ctx, img, u(36), u(52), u(4), u(12), 12 * scale, 8 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(4), u(20), u(4), u(12), 4 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(20), u(52), u(4), u(12), 8 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(40), u(8), u(8), u(8), 4 * scale, 0 * scale, 8 * scale, 8 * scale);
+                        drawPart(ctx, img, u(20), u(36), u(8), u(12), 4 * scale, 8 * scale, 8 * scale, 12 * scale);
+                        drawPart(ctx, img, u(44), u(36), u(4), u(12), 0 * scale, 8 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(52), u(52), u(4), u(12), 12 * scale, 8 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(4), u(36), u(4), u(12), 4 * scale, 20 * scale, 4 * scale, 12 * scale);
+                        drawPart(ctx, img, u(4), u(52), u(4), u(12), 8 * scale, 20 * scale, 4 * scale, 12 * scale);
+                    }
+                } catch (error) {
+                    console.warn('DeepWorld skin preview:', error);
+                    failCanvas(canvas, 'Не удалось отрисовать скин');
+                }
+            };
+            img.onerror = () => failCanvas(canvas, 'Не удалось загрузить скин');
+            img.src = src;
+        });
+    }
+
+    async function readPngIhdrSize(file) {
+        const header = new Uint8Array(await file.slice(0, 24).arrayBuffer());
+        const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        for (let i = 0; i < png.length; i += 1) {
+            if (header[i] !== png[i]) throw new Error('Нужен PNG-файл Minecraft-скина.');
+        }
+        const width = ((header[16] << 24) | (header[17] << 16) | (header[18] << 8) | header[19]) >>> 0;
+        const height = ((header[20] << 24) | (header[21] << 16) | (header[22] << 8) | header[23]) >>> 0;
+        return { width, height };
+    }
+
+    function initSkinAjax() {
+        const allowed = new Set(['64x64', '64x32', '128x128', '128x64', '256x256', '256x128', '512x512', '512x256']);
+        qsa('form[data-skin-upload]').forEach((form) => {
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const button = qs('button[type="submit"]', form);
+                const input = qs('input[type="file"][name="skin"]', form);
+                const file = input?.files?.[0];
+                if (!file) {
+                    window.showNotification('Выберите PNG-файл скина.', 'error');
+                    return;
+                }
+                if (file.size > 3 * 1024 * 1024) {
+                    window.showNotification('Размер скина должен быть не более 3 МБ.', 'error');
+                    return;
+                }
+                if (file.type && file.type !== 'image/png') {
+                    window.showNotification('Скин должен быть PNG.', 'error');
+                    return;
+                }
+
+                const originalHtml = button?.innerHTML;
+                if (button) {
+                    button.disabled = true;
+                    button.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Обработка…';
+                }
+
+                const controller = new AbortController();
+                const timer = window.setTimeout(() => controller.abort(), 30000);
+
+                try {
+                    const size = await readPngIhdrSize(file);
+                    if (!allowed.has(`${size.width}x${size.height}`)) {
+                        throw new Error('Поддерживаются 64×64, 64×32 и HD до 512×512.');
+                    }
+
+                    const payload = await deepworldApi(form.action || '/api/upload_skin.php', {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        signal: controller.signal,
+                    });
+                    window.showNotification(payload.message || 'Скин обновлён', 'success');
+                    window.setTimeout(() => {
+                        if (window.location.hash !== '#settings-appearance') {
+                            window.location.hash = 'settings-appearance';
+                        }
+                        window.location.reload();
+                    }, 350);
+                } catch (error) {
+                    const message = error?.name === 'AbortError'
+                        ? 'Загрузка скина превысила 30 секунд. Попробуйте другой PNG.'
+                        : (error?.message || 'Не удалось загрузить скин');
+                    window.showNotification(message, 'error');
+                    if (button) {
+                        button.disabled = false;
+                        if (originalHtml) button.innerHTML = originalHtml;
+                    }
+                } finally {
+                    window.clearTimeout(timer);
+                }
+            });
+        });
+    }
+
     function init() {
         initHeader();
         initScrollTop();
@@ -1237,10 +1614,16 @@
         initSupportWidget();
         initSupportConsole();
         initAvatarAjax();
+        initSkinAjax();
         initMonitoringPage();
+        initSiteMonitoring();
         initMiniMonitoring();
+        initHeaderMonitoring();
+        initHomeMonitoring();
         initHomeExperience();
         initNotifications();
+        initShopPage();
+        initMinecraftSkinPreviews();
     }
 
     initLoader();

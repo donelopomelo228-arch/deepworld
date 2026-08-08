@@ -467,12 +467,14 @@ CREATE TABLE IF NOT EXISTS forum_webhook_events (
     event_type VARCHAR(100) NOT NULL,
     external_id VARCHAR(190) NULL,
     payload LONGTEXT NOT NULL,
+    dedupe_hash CHAR(64) NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'received',
     error_message VARCHAR(500) NULL,
     received_at DATETIME NOT NULL,
     processed_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
+    UNIQUE KEY uq_forum_webhook_dedupe (dedupe_hash),
     KEY idx_forum_webhook_status (status,received_at),
     KEY idx_forum_webhook_external (external_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

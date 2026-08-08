@@ -33,6 +33,9 @@ if (!$profile) {
 
 $profile += ['role'=>'user','bio'=>'','avatar'=>'','skin'=>'','created_at'=>null,'last_login'=>null,'is_active'=>1];
 $isOwn = is_authenticated() && (int)$profile['id'] === current_user_id();
+if ($isOwn && $requestedUsername === '') {
+    redirect('/pages/dashboard.php');
+}
 $pageTitle = 'Профиль ' . $profile['username'] . ' — DeepWorld';
 $pageDescription = 'Профиль игрока ' . $profile['username'] . ' в DeepWorld.';
 $pageRobots = 'index,follow';

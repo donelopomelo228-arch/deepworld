@@ -12,15 +12,18 @@ $gameSessionReady = db_table_exists('launcher_game_sessions')
 
 json_success([
     'service' => 'DeepWorld Launcher API',
-    'api_version' => '1.2',
-    'manifest_schemas' => [2],
+    'api_version' => '1.3',
+    'manifest_schemas' => [2, 3],
     'features' => [
         'refresh_tokens',
         'manifest_v2',
+        'manifest_v3_bundles',
+        'automated_release_publication',
         'crash_reports',
         'game_process_auth_v1',
         'game_reconnect',
     ],
+    'publisher_configured' => launcher_publish_token_configured(),
     'site_version' => trim((string) @file_get_contents(app_path('VERSION'))),
     'server_time' => gmdate(DATE_ATOM),
     'ready' => db_table_exists('launcher_auth_tokens')

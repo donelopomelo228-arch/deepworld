@@ -7,7 +7,7 @@ if (!defined('FORUM_ENABLED')) {
     define('FORUM_ENABLED', env_bool('FORUM_ENABLED', false));
 }
 if (!defined('FORUM_URL')) {
-    define('FORUM_URL', rtrim((string) env_value('FORUM_URL', 'https://forum.deepworld.site'), '/'));
+    define('FORUM_URL', rtrim((string) env_value('FORUM_URL', 'https://deepworld.site/forum'), '/'));
 }
 if (!defined('FORUM_API_KEY')) {
     define('FORUM_API_KEY', (string) env_value('FORUM_API_KEY', ''));
@@ -26,4 +26,22 @@ if (!defined('FORUM_WEBHOOK_SECRET')) {
 }
 if (!defined('FORUM_HTTP_TIMEOUT')) {
     define('FORUM_HTTP_TIMEOUT', max(2, min(20, (int) env_value('FORUM_HTTP_TIMEOUT', 7))));
+}
+if (!defined('FORUM_WORKER_SECRET')) {
+    define('FORUM_WORKER_SECRET', (string) env_value('FORUM_WORKER_SECRET', ''));
+}
+if (!defined('FORUM_SYNC_DISPLAY_NAME')) {
+    define('FORUM_SYNC_DISPLAY_NAME', env_bool('FORUM_SYNC_DISPLAY_NAME', false));
+}
+if (!defined('FORUM_GROUP_USER')) {
+    define('FORUM_GROUP_USER', (int) env_value('FORUM_GROUP_USER', 0));
+}
+if (!defined('FORUM_GROUP_SUPPORT')) {
+    define('FORUM_GROUP_SUPPORT', (int) env_value('FORUM_GROUP_SUPPORT', 0));
+}
+if (!defined('FORUM_GROUP_MODERATOR')) {
+    define('FORUM_GROUP_MODERATOR', (int) env_value('FORUM_GROUP_MODERATOR', 0));
+}
+if (!defined('FORUM_GROUP_ADMIN')) {
+    define('FORUM_GROUP_ADMIN', (int) env_value('FORUM_GROUP_ADMIN', 0));
 }

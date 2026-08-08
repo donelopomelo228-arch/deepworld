@@ -1,0 +1,32 @@
+# Removed from Industrial (zombie/gun/apocalypse)
+Abandoned Watchtowers 7.0 Forge 1.20.1.jar
+FalloutAdditions-2.3.0.jar
+Infectious-forge-1.20.1-1.7.jar
+MutantsZombies-1.3.2-Forge-mc1.20.1.jar
+Rotted_1.20.1_1.0.5.jar
+Sona-1.20.1-forge-1.5.1.jar
+UndeadNights-2.2.1-Forge-mc1.20.1.jar
+UndergroundBunkers-1.0.5-1.20.x-forge.jar
+abandoned_structures-1.4.0-forge-1.20.1.jar
+abandoned_urban-1.1.0-forge-1.20.1.jar
+anvilcore-10.1 Release-forge-1.20.1.jar
+berezka_api-1.2.9.4-forge-1.20.1.jar
+big_lost_city-1.0.1-forge-1.20.1.jar
+chovys_apocalypse_mod-1.9.jar
+clientsort-forge-2.2.2+1.20.1.jar
+create_irradiated-1.20.1-v1.04.jar
+createimmersivetacz-1.4-1.20.1.jar
+createtaczauto-1.5.1-forge-1.20.1.jar
+cure-2.0.2-forge-1.20.1.jar
+doomsday_decoration-1.1.3-forge-1.20.1.jar
+doomsday_translations-1.0.7.jar
+extra_zombie_drops-1.0.0.jar
+itemphysicguns-1.0.3-7686b43.jar
+nobz-1.3.jar
+primalwinter-forge-1.20.1-1.0.0.jar
+super_resolution-forge-1.20.1-0.8.3-alpha.4+opengl.jar
+survival_instinct-1.0.2-forge-1.20.1.jar
+tacz-1.20.1-1.1.8-hotfix.jar
+tacz-tweaks-3.0.0-alpha.10+1.20.1-forge.jar
+tsaz-1.0.0-forge.jar
+zombieawareness-1.20.1-1.13.1.jar

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/site_data.php';
+
 const LAUNCHER_ACCESS_TTL = 3600;
 const LAUNCHER_REFRESH_TTL = 2592000;
 const LAUNCHER_MAX_DEVICES = 5;
@@ -18,6 +20,12 @@ function launcher_channel_labels(): array
 function launcher_channel_is_valid(string $channel): bool
 {
     return array_key_exists($channel, launcher_channel_labels());
+}
+
+function launcher_publish_token_configured(): bool
+{
+    $token = trim((string) LAUNCHER_PUBLISH_TOKEN);
+    return strlen($token) >= 32 && !str_starts_with(strtoupper($token), 'CHANGE_ME');
 }
 
 /** @return array<string,string> */
@@ -49,11 +57,28 @@ function launcher_device_id(mixed $value): string
 
 function launcher_bearer_token(): string
 {
-    $header = request_header('Authorization') ?? '';
-    if (!preg_match('/^Bearer\s+([A-Za-z0-9_-]{40,200})$/i', $header, $matches)) {
-        return '';
+    // Timeweb/nginx часто вырезает Authorization — лаунчер дублирует токен в X-DeepWorld-Authorization.
+    $candidates = [
+        request_header('Authorization'),
+        request_header('X-DeepWorld-Authorization'),
+        $_SERVER['HTTP_X_DEEPWORLD_AUTHORIZATION'] ?? null,
+        $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? null,
+    ];
+
+    foreach ($candidates as $header) {
+        if (!is_string($header) || $header === '') {
+            continue;
+        }
+        if (preg_match('/^Bearer\s+([A-Za-z0-9_-]{40,200})$/i', trim($header), $matches)) {
+            return $matches[1];
+        }
+        // На случай, если прокси оставил только сырой токен.
+        if (preg_match('/^[A-Za-z0-9_-]{40,200}$/', trim($header))) {
+            return trim($header);
+        }
     }
-    return $matches[1];
+
+    return '';
 }
 
 /** @param array<string,mixed> $user @return array<string,mixed> */
@@ -277,7 +302,7 @@ function launcher_validate_manifest(array $manifest, string $expectedSlug = '', 
     $version = trim((string) ($manifest['version'] ?? ''));
     $channel = trim((string) ($manifest['channel'] ?? 'stable'));
 
-    if ($schema !== 2) throw new InvalidArgumentException('Поддерживается только manifest schema=2.');
+    if (!in_array($schema, [2, 3], true)) throw new InvalidArgumentException('Поддерживаются manifest schema 2 и 3.');
     if (!preg_match('/^[a-z0-9-]{2,100}$/', $slug)) throw new InvalidArgumentException('Некорректный slug модпака.');
     if (!preg_match('/^[A-Za-z0-9._-]{1,50}$/', $version)) throw new InvalidArgumentException('Некорректная версия модпака.');
     if (!launcher_channel_is_valid($channel)) throw new InvalidArgumentException('Некорректный канал модпака.');
@@ -290,7 +315,8 @@ function launcher_validate_manifest(array $manifest, string $expectedSlug = '', 
         if ($path === '' || strlen($path) > $max || str_starts_with($path, '/') || str_contains($path, '..') || str_contains($path, "\0")) {
             throw new InvalidArgumentException('Некорректный путь ' . $label . ': ' . $path);
         }
-        if (!preg_match('~^[A-Za-z0-9._/ +@()\[\]-]+$~u', $path)) {
+        // Запрещены только управляющие символы. `$` и пробелы допустимы (конфиги модов).
+        if (preg_match('/[\x00-\x1F\x7F]/', $path)) {
             throw new InvalidArgumentException('Недопустимые символы в пути ' . $label . ': ' . $path);
         }
         return $path;
@@ -326,33 +352,91 @@ function launcher_validate_manifest(array $manifest, string $expectedSlug = '', 
     $files = $manifest['files'] ?? null;
     if (!is_array($files) || count($files) > 150000) throw new InvalidArgumentException('Манифест должен содержать массив files (не более 150000 записей).');
     $normalizedFiles = [];
-    $seen = [];
+    $fileIndex = [];
     $totalSize = 0;
     foreach ($files as $index => $file) {
         if (!is_array($file)) throw new InvalidArgumentException('Некорректная запись файла #' . ($index + 1));
         $path = $validateRelativePath($file['path'] ?? '', 'файла');
-        if (isset($seen[mb_strtolower($path)])) throw new InvalidArgumentException('Повторяющийся путь: ' . $path);
+        $key = mb_strtolower($path);
+        if (isset($fileIndex[$key])) throw new InvalidArgumentException('Повторяющийся путь: ' . $path);
         $sha256 = strtolower(trim((string) ($file['sha256'] ?? '')));
         $size = filter_var($file['size'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         if (!preg_match('/^[a-f0-9]{64}$/', $sha256)) throw new InvalidArgumentException('Некорректный SHA-256: ' . $path);
         if ($size === false) throw new InvalidArgumentException('Некорректный размер файла: ' . $path);
-        $seen[mb_strtolower($path)] = true;
+        $url = trim((string) ($file['url'] ?? ''));
+        if ($url !== '') $url = $validateUrl($url, 'URL файла ' . $path);
+        $mirrors = $normalizeUrls($file['mirrors'] ?? [], 'файла ' . $path);
+        if ($url === '' && $mirrors !== []) throw new InvalidArgumentException('Зеркала файла нельзя указать без основного URL: ' . $path);
+        $fileIndex[$key] = $path;
         $totalSize += (int) $size;
         if ($totalSize < 0 || $totalSize > PHP_INT_MAX) throw new InvalidArgumentException('Суммарный размер модпака слишком велик.');
         $normalizedFiles[] = [
             'path' => $path,
-            'url' => $validateUrl($file['url'] ?? '', 'URL файла ' . $path),
-            'mirrors' => $normalizeUrls($file['mirrors'] ?? [], 'файла ' . $path),
+            'url' => $url,
+            'mirrors' => $mirrors,
             'sha256' => $sha256,
             'size' => (int) $size,
             'executable' => !empty($file['executable']),
         ];
     }
 
-    $delete = [];
-    foreach ((array) ($manifest['delete'] ?? []) as $item) {
-        $delete[] = $validateRelativePath($item, 'удаляемого файла');
+    $rawBundles = $manifest['bundles'] ?? [];
+    if (!is_array($rawBundles) || count($rawBundles) > 1000) throw new InvalidArgumentException('Некорректный список пакетных архивов.');
+    if ($schema === 2 && $rawBundles !== []) throw new InvalidArgumentException('Пакетные архивы доступны только в manifest schema 3.');
+    $normalizedBundles = [];
+    $bundleNames = [];
+    $bundledPaths = [];
+    $bundleDownloadSize = 0;
+    foreach ($rawBundles as $index => $bundle) {
+        if (!is_array($bundle)) throw new InvalidArgumentException('Некорректный пакетный архив #' . ($index + 1));
+        $name = trim((string) ($bundle['name'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9._-]{1,100}$/', $name)) throw new InvalidArgumentException('Некорректное имя пакетного архива.');
+        $nameKey = strtolower($name);
+        if (isset($bundleNames[$nameKey])) throw new InvalidArgumentException('Повторяющееся имя пакетного архива: ' . $name);
+        $bundleNames[$nameKey] = true;
+        $archive = strtolower(trim((string) ($bundle['archive'] ?? 'zip')));
+        if ($archive !== 'zip') throw new InvalidArgumentException('Для модпака поддерживаются только ZIP-пакеты.');
+        $sha256 = strtolower(trim((string) ($bundle['sha256'] ?? '')));
+        $size = filter_var($bundle['size'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!preg_match('/^[a-f0-9]{64}$/', $sha256)) throw new InvalidArgumentException('Некорректный SHA-256 архива ' . $name . '.');
+        if ($size === false) throw new InvalidArgumentException('Некорректный размер архива ' . $name . '.');
+        $bundleFiles = $bundle['files'] ?? null;
+        if (!is_array($bundleFiles) || $bundleFiles === [] || count($bundleFiles) > 150000) {
+            throw new InvalidArgumentException('Архив ' . $name . ' должен содержать список файлов.');
+        }
+        $normalizedBundleFiles = [];
+        foreach ($bundleFiles as $filePath) {
+            $path = $validateRelativePath($filePath, 'файла архива ' . $name);
+            $key = mb_strtolower($path);
+            if (!isset($fileIndex[$key])) throw new InvalidArgumentException('Архив ' . $name . ' ссылается на неизвестный файл ' . $path . '.');
+            if (isset($bundledPaths[$key])) throw new InvalidArgumentException('Файл ' . $path . ' включён более чем в один архив.');
+            $bundledPaths[$key] = $name;
+            $normalizedBundleFiles[] = $fileIndex[$key];
+        }
+        $bundleDownloadSize += (int) $size;
+        $normalizedBundles[] = [
+            'name' => $name,
+            'url' => $validateUrl($bundle['url'] ?? '', 'URL архива ' . $name),
+            'mirrors' => $normalizeUrls($bundle['mirrors'] ?? [], 'архива ' . $name),
+            'sha256' => $sha256,
+            'size' => (int) $size,
+            'archive' => 'zip',
+            'files' => array_values(array_unique($normalizedBundleFiles)),
+        ];
     }
+
+    $directDownloadSize = 0;
+    foreach ($normalizedFiles as $file) {
+        $key = mb_strtolower((string) $file['path']);
+        if ($schema === 2 && $file['url'] === '') throw new InvalidArgumentException('Manifest schema 2 требует URL для файла ' . $file['path'] . '.');
+        if ($schema === 3 && $file['url'] === '' && !isset($bundledPaths[$key])) {
+            throw new InvalidArgumentException('Файл ' . $file['path'] . ' не имеет URL и не включён в пакетный архив.');
+        }
+        if ($file['url'] !== '' && !isset($bundledPaths[$key])) $directDownloadSize += (int) $file['size'];
+    }
+
+    $delete = [];
+    foreach ((array) ($manifest['delete'] ?? []) as $item) $delete[] = $validateRelativePath($item, 'удаляемого файла');
 
     $java = is_array($manifest['java'] ?? null) ? $manifest['java'] : [];
     $javaMajor = (int) ($java['major'] ?? 21);
@@ -402,16 +486,18 @@ function launcher_validate_manifest(array $manifest, string $expectedSlug = '', 
     }
 
     return [
-        'schema' => 2,
+        'schema' => $schema,
         'slug' => $slug,
         'version' => $version,
         'channel' => $channel,
+        // Пустые PHP-массивы должны стать JSON-объектами {}, иначе лаунчер падает на serde map.
         'java' => [
             'major' => $javaMajor,
             'vendor' => $javaVendor,
-            'packages' => $javaPackages,
+            'packages' => $javaPackages === [] ? new stdClass() : $javaPackages,
         ],
         'files' => $normalizedFiles,
+        'bundles' => $normalizedBundles,
         'delete' => array_values(array_unique($delete)),
         'launch' => [
             'main_class' => $mainClass,
@@ -420,11 +506,12 @@ function launcher_validate_manifest(array $manifest, string $expectedSlug = '', 
             'game_args' => $normalizeArgs($launch['game_args'] ?? [], 'игры'),
             'working_directory' => $workingDirectory,
             'natives_directory' => $nativesDirectory,
-            'environment' => $environment,
+            'environment' => $environment === [] ? new stdClass() : $environment,
         ],
         'generated_at' => gmdate(DATE_ATOM),
         'total_files' => count($normalizedFiles),
         'total_size' => $totalSize,
+        'download_size' => $schema === 3 ? $bundleDownloadSize + $directDownloadSize : $totalSize,
     ];
 }
 
@@ -451,6 +538,19 @@ function launcher_load_release_manifest(array $release): array
     if (!is_string($raw)) throw new RuntimeException('Не удалось прочитать манифест.');
     $manifest = json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
     if (!is_array($manifest)) throw new RuntimeException('Некорректный манифест.');
+    // Уже сохранённые манифесты: пустые packages/environment в PHP стали JSON [].
+    if (!isset($manifest['java']) || !is_array($manifest['java'])) {
+        $manifest['java'] = [];
+    }
+    if (!isset($manifest['java']['packages']) || $manifest['java']['packages'] === [] || !is_array($manifest['java']['packages'])) {
+        $manifest['java']['packages'] = new stdClass();
+    }
+    if (!isset($manifest['launch']) || !is_array($manifest['launch'])) {
+        $manifest['launch'] = [];
+    }
+    if (!isset($manifest['launch']['environment']) || $manifest['launch']['environment'] === [] || !is_array($manifest['launch']['environment'])) {
+        $manifest['launch']['environment'] = new stdClass();
+    }
     return $manifest;
 }
 
@@ -501,30 +601,41 @@ function launcher_catalog(string $channel = 'stable'): array
     }
 
     $catalog = [];
+    $seen = [];
     foreach ($rows as $row) {
+        $merged = deepworld_apply_project_server_template($row);
+        if ($merged === null) {
+            continue;
+        }
+        $slug = (string) $merged['slug'];
+        if (isset($seen[$slug])) {
+            continue;
+        }
+        $seen[$slug] = true;
+        // Онлайн/релиз берём из SQL-строки, маркетинг — из шаблона Industrial/Arcane.
         $catalog[] = [
-            'id' => (int) $row['id'],
-            'slug' => (string) ($row['slug'] ?? ''),
-            'name' => (string) ($row['name'] ?? ''),
-            'tagline' => (string) ($row['tagline'] ?? ''),
-            'description' => (string) ($row['description'] ?? ''),
-            'category' => (string) ($row['category'] ?? ''),
-            'icon' => (string) ($row['icon'] ?? 'fa-cubes'),
-            'image_url' => (string) ($row['image_url'] ?? ''),
+            'id' => (int) ($row['id'] ?? $merged['id'] ?? 0),
+            'slug' => $slug,
+            'name' => (string) ($merged['name'] ?? ''),
+            'tagline' => (string) ($merged['tagline'] ?? ''),
+            'description' => (string) ($merged['description'] ?? ''),
+            'category' => (string) ($merged['category'] ?? ''),
+            'icon' => (string) ($merged['icon'] ?? 'fa-cubes'),
+            'image_url' => (string) ($row['image_url'] ?? $merged['image_url'] ?? ''),
             'server' => [
-                'host' => (string) ($row['ip_address'] ?? ''),
-                'port' => (int) ($row['port'] ?? 25565),
-                'status' => (string) ($row['monitor_status'] ?? $row['status'] ?? 'offline'),
+                'host' => (string) ($row['ip_address'] ?? $merged['ip_address'] ?? ''),
+                'port' => (int) ($row['port'] ?? $merged['port'] ?? 25565),
+                'status' => (string) ($row['monitor_status'] ?? $row['status'] ?? $merged['status'] ?? 'offline'),
                 'players' => (int) ($row['player_count'] ?? 0),
-                'max_players' => (int) ($row['max_players'] ?? 0),
+                'max_players' => (int) ($row['max_players'] ?? $merged['max_players'] ?? 0),
                 'message' => (string) ($row['monitor_message'] ?? ''),
             ],
-            'minecraft' => (string) ($row['version'] ?? ''),
-            'loader' => (string) ($row['loader'] ?? ''),
-            'loader_version' => (string) ($row['loader_version'] ?? ''),
-            'mod_count' => (int) ($row['mod_count'] ?? 0),
-            'ram_min' => (int) ($row['release_ram_min'] ?? $row['ram_min'] ?? 4),
-            'ram_recommended' => (int) ($row['release_ram_recommended'] ?? $row['ram_recommended'] ?? 8),
+            'minecraft' => (string) ($merged['version'] ?? $row['version'] ?? ''),
+            'loader' => (string) ($merged['loader'] ?? $row['loader'] ?? ''),
+            'loader_version' => (string) ($merged['loader_version'] ?? $row['loader_version'] ?? ''),
+            'mod_count' => (int) ($merged['mod_count'] ?? $row['mod_count'] ?? 0),
+            'ram_min' => (int) ($row['release_ram_min'] ?? $merged['ram_min'] ?? $row['ram_min'] ?? 4),
+            'ram_recommended' => (int) ($row['release_ram_recommended'] ?? $merged['ram_recommended'] ?? $row['ram_recommended'] ?? 8),
             'release' => !empty($row['release_id']) ? [
                 'id' => (int) $row['release_id'],
                 'version' => (string) $row['release_version'],

@@ -1,0 +1,56 @@
+plugins {
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    runs {
+        client { workingDirectory project.file('run'); property 'forge.logging.console.level','info'; mods { deepworldtech { source sourceSets.main } } }
+        server { workingDirectory project.file('run-server'); property 'forge.logging.console.level','info'; args '--nogui'; mods { deepworldtech { source sourceSets.main } } }
+    }
+}
+repositories { mavenCentral() }
+dependencies { minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}" }
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [minecraft_version:minecraft_version, forge_version:forge_version, mod_id:mod_id, mod_name:mod_name, mod_version:mod_version]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml','pack.mcmeta']) { expand replaceProperties + [project: project] }
+    def generatedAssets = layout.buildDirectory.dir("generated/placeholder-assets")
+    from(generatedAssets)
+    doFirst {
+        def root = generatedAssets.get().asFile
+        def namespace = new File(root, "assets/deepworldtech")
+        def blocks = ["assembly_frame", "research_bench", "assembly_controller", "industrial_assembler",
+                      "crusher", "washer", "smelter", "alloyer", "assembler",
+                      "ore_generator", "gem_generator", "organic_generator", "nether_generator",
+                      "trading_terminal", "vending_machine", "signature_cable", "solar_array", "reactor_core",
+                      "voider", "player_detector", "item_linker", "industrial_hive"]
+        def items = blocks + ["blueprint", "steam_key", "power_key", "digital_key", "heavy_key", "singularity_key",
+                              "speed_upgrade", "yield_upgrade", "energy_upgrade", "aoe_module", "silk_module",
+                              "fortune_module", "vein_module", "damage_module", "industrial_bee", "bulk_cell",
+                              "electric_pickaxe", "electric_sword", "electric_helmet", "electric_chestplate",
+                              "electric_leggings", "electric_boots"]
+        new File(namespace, "models/block").mkdirs()
+        new File(namespace, "blockstates").mkdirs()
+        new File(namespace, "models/item").mkdirs()
+        new File(namespace, "models/block/tech_machine.json").text =
+                '{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/iron_block","particle":"minecraft:block/iron_block"}}'
+        blocks.each { name ->
+            new File(namespace, "blockstates/${name}.json").text = name == "assembly_frame"
+                    ? '{"variants":{"":{"model":"deepworldtech:block/tech_machine"}}}'
+                    : '{"variants":{"tier=1":{"model":"deepworldtech:block/tech_machine"},"tier=2":{"model":"deepworldtech:block/tech_machine"},"tier=3":{"model":"deepworldtech:block/tech_machine"}}}'
+            new File(namespace, "models/item/${name}.json").text = '{"parent":"deepworldtech:block/tech_machine"}'
+        }
+        items.findAll { !blocks.contains(it) }.each { name ->
+            new File(namespace, "models/item/${name}.json").text =
+                    '{"parent":"minecraft:item/generated","textures":{"layer0":"minecraft:item/iron_ingot"}}'
+        }
+    }
+}
+jar { manifest { attributes(['Specification-Title': mod_name,'Specification-Vendor':'DeepWorld','Implementation-Version':project.jar.archiveVersion]) } }

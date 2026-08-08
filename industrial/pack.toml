@@ -1,18 +1,20 @@
 name = "DeepWorld Industrial"
-slug = "deepworld-industrial"
-version = "0.1.0-alpha"
+slug = "industrial"
+version = "0.2.0-alpha"
 minecraft = "1.20.1"
 loader = "forge"
 forge = "47.4.10"
 java = 17
 channel = "alpha"
-min_memory_mb = 4096
-recommended_memory_mb = 6144
+min_memory_mb = 6144
+recommended_memory_mb = 8192
 max_memory_mb = 12288
+base_pack = "DeepWorld curated Industrial (Create stack) — without zombie/gun/apocalypse content"
 
 [server]
-host = "play.deepworld.example"
+# Dedicated currently runs on this machine. Public DNS for play./industrial.deepworld.site does not exist yet.
+host = "127.0.0.1"
 port = 25565
 
 [branding]
-summary = "Индустриальная автоматизация, энергетика и логистика с собственной прогрессией DeepWorld."
+summary = "Индустриальная сборка DeepWorld: Create и фабричная автоматизация. Без зомби-апокалипсиса, огнестрела и хоррор-мобов."

@@ -19,6 +19,10 @@ function deepworld_table_statements(): array
             avatar VARCHAR(500) NULL,
             skin VARCHAR(500) NULL,
             balance INT NOT NULL DEFAULT 0,
+            sponsor_badge VARCHAR(32) NULL,
+            sponsor_tier VARCHAR(50) NULL,
+            sponsor_until DATETIME NULL,
+            priority_support TINYINT(1) NOT NULL DEFAULT 0,
             telegram_chat_id VARCHAR(64) NULL,
             telegram_code VARCHAR(128) NULL,
             telegram_code_expires DATETIME NULL,
@@ -83,9 +87,9 @@ function deepworld_table_statements(): array
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS donations (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NULL, amount DECIMAL(10,2) NOT NULL,
-            tier VARCHAR(50) NOT NULL DEFAULT 'custom', payment_method VARCHAR(50) NULL, transaction_id VARCHAR(190) NULL,
+            tier VARCHAR(50) NOT NULL DEFAULT 'custom', server_slug VARCHAR(100) NULL, payment_method VARCHAR(50) NULL, transaction_id VARCHAR(190) NULL,
             status VARCHAR(30) NOT NULL DEFAULT 'pending', created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, completed_at DATETIME NULL,
-            PRIMARY KEY (id), UNIQUE KEY uq_donations_transaction (transaction_id), KEY idx_donations_user (user_id), KEY idx_donations_status (status)
+            PRIMARY KEY (id), UNIQUE KEY uq_donations_transaction (transaction_id), KEY idx_donations_user (user_id), KEY idx_donations_status (status), KEY idx_donations_server (server_slug)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         "CREATE TABLE IF NOT EXISTS bonus_history (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, user_id INT UNSIGNED NOT NULL, donation_id BIGINT UNSIGNED NULL,
@@ -267,6 +271,54 @@ function deepworld_table_statements(): array
             received_at DATETIME NOT NULL, processed_at DATETIME NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id), UNIQUE KEY uq_forum_webhook_dedupe (dedupe_hash), KEY idx_forum_webhook_status (status,received_at), KEY idx_forum_webhook_external (external_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS player_punishments (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            player_name VARCHAR(32) NOT NULL,
+            player_uuid VARCHAR(36) NULL,
+            user_id INT UNSIGNED NULL,
+            server_slug VARCHAR(100) NULL,
+            type VARCHAR(20) NOT NULL DEFAULT 'ban',
+            reason VARCHAR(500) NOT NULL,
+            staff_name VARCHAR(64) NULL,
+            evidence_url VARCHAR(500) NULL,
+            starts_at DATETIME NOT NULL,
+            ends_at DATETIME NULL,
+            revoked_at DATETIME NULL,
+            created_by INT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_punishments_player (player_name,created_at),
+            KEY idx_punishments_active (revoked_at,ends_at),
+            KEY idx_punishments_type (type,created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS promo_codes (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            code VARCHAR(40) NOT NULL,
+            percent_off TINYINT UNSIGNED NOT NULL DEFAULT 0,
+            fixed_off DECIMAL(10,2) NOT NULL DEFAULT 0,
+            min_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+            max_uses INT UNSIGNED NULL,
+            used_count INT UNSIGNED NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            valid_from DATETIME NULL,
+            valid_until DATETIME NULL,
+            note VARCHAR(255) NULL,
+            created_by INT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_promo_code (code),
+            KEY idx_promo_active (is_active,valid_until)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        "CREATE TABLE IF NOT EXISTS promo_redemptions (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            promo_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            donation_id INT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY uq_promo_user (promo_id,user_id),
+            KEY idx_promo_redemptions_user (user_id,created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
     ];
 }
 
@@ -281,6 +333,10 @@ function deepworld_required_columns(): array
             'avatar' => 'VARCHAR(500) NULL',
             'skin' => 'VARCHAR(500) NULL',
             'balance' => 'INT NOT NULL DEFAULT 0',
+            'sponsor_badge' => 'VARCHAR(32) NULL',
+            'sponsor_tier' => 'VARCHAR(50) NULL',
+            'sponsor_until' => 'DATETIME NULL',
+            'priority_support' => 'TINYINT(1) NOT NULL DEFAULT 0',
             'telegram_chat_id' => 'VARCHAR(64) NULL',
             'telegram_code' => 'VARCHAR(128) NULL',
             'telegram_code_expires' => 'DATETIME NULL',
@@ -470,6 +526,8 @@ function deepworld_required_columns(): array
         ],
         'donations' => [
             'tier' => "VARCHAR(50) NOT NULL DEFAULT 'custom'",
+            'server_slug' => 'VARCHAR(100) NULL',
+            'promo_code' => 'VARCHAR(40) NULL',
             'payment_method' => 'VARCHAR(50) NULL',
             'transaction_id' => 'VARCHAR(190) NULL',
             'status' => "VARCHAR(30) NOT NULL DEFAULT 'pending'",
@@ -625,6 +683,41 @@ function deepworld_required_columns(): array
             'error_message' => 'VARCHAR(500) NULL',
             'received_at' => 'DATETIME NOT NULL',
             'processed_at' => 'DATETIME NULL',
+            'created_at' => 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'player_punishments' => [
+            'player_name' => 'VARCHAR(32) NOT NULL',
+            'player_uuid' => 'VARCHAR(36) NULL',
+            'user_id' => 'INT UNSIGNED NULL',
+            'server_slug' => 'VARCHAR(100) NULL',
+            'type' => "VARCHAR(20) NOT NULL DEFAULT 'ban'",
+            'reason' => 'VARCHAR(500) NOT NULL',
+            'staff_name' => 'VARCHAR(64) NULL',
+            'evidence_url' => 'VARCHAR(500) NULL',
+            'starts_at' => 'DATETIME NOT NULL',
+            'ends_at' => 'DATETIME NULL',
+            'revoked_at' => 'DATETIME NULL',
+            'created_by' => 'INT UNSIGNED NULL',
+            'created_at' => 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'promo_codes' => [
+            'code' => 'VARCHAR(40) NOT NULL',
+            'percent_off' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+            'fixed_off' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
+            'min_amount' => 'DECIMAL(10,2) NOT NULL DEFAULT 0',
+            'max_uses' => 'INT UNSIGNED NULL',
+            'used_count' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+            'is_active' => 'TINYINT(1) NOT NULL DEFAULT 1',
+            'valid_from' => 'DATETIME NULL',
+            'valid_until' => 'DATETIME NULL',
+            'note' => 'VARCHAR(255) NULL',
+            'created_by' => 'INT UNSIGNED NULL',
+            'created_at' => 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
+        ],
+        'promo_redemptions' => [
+            'promo_id' => 'INT UNSIGNED NOT NULL',
+            'user_id' => 'INT UNSIGNED NOT NULL',
+            'donation_id' => 'INT UNSIGNED NULL',
             'created_at' => 'TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP',
         ],
     ];
@@ -819,7 +912,7 @@ function deepworld_migrate_database(): array
         $count = (int) db()->query('SELECT COUNT(*) FROM servers')->fetchColumn();
         if ($count === 0) {
             $stmt = db()->prepare('INSERT INTO servers (name, slug, tagline, description, full_description, ip_address, port, status, player_count, max_players, version, loader, loader_version, modpack_version, category, mod_count, ram_min, ram_recommended, difficulty, pvp_mode, map_size, launcher_required, is_featured, features, key_mods, progression_steps, icon, sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
-            $stmt->execute(['DeepWorld Industrial', 'industrial', 'Автоматизация, энергетика и масштабные производственные цепочки', 'Техническая сборка с квестовой прогрессией и авторским балансом модификаций.', 'Развивайтесь от первых механизмов до крупных автоматизированных производственных комплексов.', 'industrial.deepworld.site', 25565, 'development', 0, 80, '1.20.1', 'Forge', '47.4.10', '0.1.0 Alpha', 'Технологии', 145, 6, 8, 'Средняя', 'По согласию', '20 000 × 20 000', 1, 1, "Автоматизация
+            $stmt->execute(['DeepWorld Industrial', 'industrial', 'Автоматизация, энергетика и масштабные производственные цепочки', 'Технический сервер с квестовой прогрессией и авторским балансом модификаций.', 'Развивайтесь от первых механизмов до крупных автоматизированных производственных комплексов.', '127.0.0.1', 25565, 'development', 0, 80, '1.20.1', 'Forge', '47.4.10', '0.1.0-alpha', 'Технологии', 179, 4, 6, 'Средняя', 'По согласию', '20 000 × 20 000', 1, 1, "Автоматизация
 Авторские рецепты
 Квестовая прогрессия", "Create
 Applied Energistics 2
@@ -830,7 +923,7 @@ FTB Quests", "Освойте базовую переработку ресурс�
 Постройте автоматические линии.
 Объедините механизмы разных модов.
 Создайте высокоуровневое производство.", 'fa-gears', 10]);
-            $stmt->execute(['DeepWorld Arcana', 'arcana', 'Магические школы, древние измерения и запретные знания', 'Магико-приключенческая сборка с ритуалами, артефактами и боссами.', 'Изучайте разные школы магии, исследуйте измерения и создавайте легендарные артефакты.', 'arcana.deepworld.site', 25565, 'planned', 0, 70, '1.20.1', 'Forge', '47.x', 'Концепт', 'Магия', 185, 6, 10, 'Средняя', 'Ограничено', '16 000 × 16 000', 1, 1, "Магические школы
+            $stmt->execute(['DeepWorld Arcane', 'arcane', 'Магические школы, древние измерения и запретные знания', 'Магический сервер с ритуалами, артефактами и боссами.', 'Изучайте разные школы магии, исследуйте измерения и создавайте легендарные артефакты.', 'arcane.deepworld.site', 25565, 'development', 0, 70, '1.20.1', 'Forge', '47.x', 'Концепт', 'Магия', 0, 6, 10, 'Средняя', 'Ограничено', '16 000 × 16 000', 1, 1, "Магические школы
 Боссы и данжи
 Исследование измерений", "Ars Nouveau
 Botania
@@ -841,18 +934,18 @@ FTB Quests", "Выберите первую магическую школу.
 Соберите компоненты для ритуалов.
 Откройте дополнительные измерения.
 Объедините несколько направлений магии.", 'fa-wand-sparkles', 20]);
-            $stmt->execute(['DeepWorld Frontier', 'frontier', 'Выживание, поселения и опасные экспедиции', 'Исследовательская RPG-сборка с изменённым миром, квестами и развитием поселений.', 'Исследуйте большой мир, улучшайте снаряжение и развивайте собственное поселение.', 'frontier.deepworld.site', 25565, 'planned', 0, 90, '1.20.1', 'NeoForge', '47.x', 'Концепт', 'RPG и исследования', 170, 6, 8, 'Повышенная', 'Опционально', '24 000 × 24 000', 1, 0, "Новая генерация
-Поселения
-Квесты и экспедиции", "Terralith
-Alex’s Mobs
-When Dungeons Arise
-MineColonies
-Better Combat
-FTB Quests", "Подготовьте стартовую базу.
-Исследуйте большие подземелья.
-Развивайте собственное поселение.
-Завершите сезонную цепочку заданий.", 'fa-compass', 30]);
-            $result['messages'][] = 'Добавлены стартовые карточки модовых серверов.';
+            $result['messages'][] = 'Добавлены стартовые серверы Industrial и Arcane.';
+        } else {
+            // На старых установках status мог быть ENUM — расширяем до VARCHAR перед миграцией имён.
+            try {
+                db()->exec("ALTER TABLE servers MODIFY COLUMN status VARCHAR(24) NOT NULL DEFAULT 'development'");
+            } catch (Throwable $exception) {
+                error_log('servers.status widen: ' . $exception->getMessage());
+            }
+            $migrated = deepworld_migrate_legacy_server_rows();
+            if ($migrated > 0) {
+                $result['messages'][] = 'Старые серверы (Основной мир / Творческий / Мини-игры) приведены к Industrial и Arcane.';
+            }
         }
     }
 
@@ -862,6 +955,14 @@ FTB Quests", "Подготовьте стартовую базу.
             'INSERT INTO schema_migrations(version,description,applied_at) VALUES(?,?,NOW())
              ON DUPLICATE KEY UPDATE description=VALUES(description)'
         )->execute(['1.8.0', 'Launcher game authentication, reconnect sessions и DeepWorld Core 0.3']);
+        db()->prepare(
+            'INSERT INTO schema_migrations(version,description,applied_at) VALUES(?,?,NOW())
+             ON DUPLICATE KEY UPDATE description=VALUES(description)'
+        )->execute(['1.8.1', 'Industrial + Arcane instead of survival/creative/minigames']);
+        db()->prepare(
+            'INSERT INTO schema_migrations(version,description,applied_at) VALUES(?,?,NOW())
+             ON DUPLICATE KEY UPDATE description=VALUES(description)'
+        )->execute(['1.9.0', 'Leaderboards helpers, punishments lookup, promo codes']);
     }
 
     $status = deepworld_schema_status(true);
@@ -896,6 +997,117 @@ function deepworld_schema_is_ready(array $status): bool
         }
     }
     return true;
+}
+
+/**
+ * Переименовывает старые vanilla-карточки в Industrial/Arcane и убирает мини-игры.
+ * @return int число затронутых строк
+ */
+function deepworld_migrate_legacy_server_rows(): int
+{
+    if (!db_table_exists('servers', true)) {
+        return 0;
+    }
+
+    $changed = 0;
+    $pdo = db();
+
+    $updates = [
+        [
+            'where' => "(slug IN ('survival','industrial') OR name IN ('Основной мир','DeepWorld Survival','DeepWorld Industrial'))",
+            'set' => [
+                'name' => 'DeepWorld Industrial',
+                'slug' => 'industrial',
+                'tagline' => 'Автоматизация, энергетика и масштабные производственные цепочки',
+                'category' => 'Технологии',
+                'version' => '1.20.1',
+                'loader' => 'Forge',
+                'loader_version' => '47.4.10',
+                'icon' => 'fa-gears',
+                'ip_address' => '127.0.0.1',
+                'is_featured' => 1,
+                'sort_order' => 10,
+            ],
+        ],
+        [
+            'where' => "(slug IN ('creative','arcana','arcane') OR name IN ('Творческий мир','DeepWorld Arcana','DeepWorld Arcane','DeepWorld Adventure'))",
+            'set' => [
+                'name' => 'DeepWorld Arcane',
+                'slug' => 'arcane',
+                'tagline' => 'Магические школы, древние измерения и запретные знания',
+                'category' => 'Магия',
+                'version' => '1.20.1',
+                'loader' => 'Forge',
+                'loader_version' => '47.x',
+                'icon' => 'fa-wand-sparkles',
+                'ip_address' => 'arcane.deepworld.site',
+                'is_featured' => 1,
+                'sort_order' => 20,
+            ],
+        ],
+    ];
+
+    foreach ($updates as $update) {
+        // Если целевой slug уже занят другой строкой — сначала переименуем текущие legacy-строки.
+        $rows = $pdo->query('SELECT id, slug, name FROM servers WHERE ' . $update['where'])->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $targetSlug = (string) $update['set']['slug'];
+            $id = (int) $row['id'];
+            $conflict = $pdo->prepare('SELECT id FROM servers WHERE slug=? AND id<>? LIMIT 1');
+            $conflict->execute([$targetSlug, $id]);
+            $otherId = (int) ($conflict->fetchColumn() ?: 0);
+            if ($otherId > 0 && (string) $row['slug'] !== $targetSlug) {
+                // Переносим релизы на целевой сервер и удаляем дубликат.
+                if (db_table_exists('modpack_releases', true)) {
+                    $pdo->prepare('UPDATE modpack_releases SET server_id=? WHERE server_id=?')->execute([$otherId, $id]);
+                }
+                $pdo->prepare('DELETE FROM servers WHERE id=?')->execute([$id]);
+                $changed++;
+                continue;
+            }
+            $sets = [];
+            $params = [];
+            foreach ($update['set'] as $column => $value) {
+                $sets[] = $column . '=?';
+                $params[] = $value;
+            }
+            $params[] = $id;
+            $pdo->prepare('UPDATE servers SET ' . implode(',', $sets) . ' WHERE id=?')->execute($params);
+            $changed++;
+        }
+    }
+
+    // Мини-игры / Frontier больше не показываем.
+    // На старых БД status мог быть ENUM без значения planned — используем development.
+    $retire = $pdo->prepare(
+        "UPDATE servers SET status='development', is_featured=0, sort_order=900
+         WHERE slug IN ('minigames','frontier','events')
+            OR name IN ('Мини-игры','DeepWorld Events','DeepWorld Frontier')"
+    );
+    $retire->execute();
+    $changed += $retire->rowCount();
+
+    // Удаляем retired, если нет привязанных релизов клиента.
+    if (db_table_exists('modpack_releases', true)) {
+        $orphans = $pdo->query(
+            "SELECT s.id FROM servers s
+             LEFT JOIN modpack_releases mr ON mr.server_id=s.id
+             WHERE (s.slug IN ('minigames','frontier','events') OR s.name IN ('Мини-игры','DeepWorld Events','DeepWorld Frontier'))
+               AND mr.id IS NULL"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($orphans as $orphanId) {
+            $pdo->prepare('DELETE FROM servers WHERE id=?')->execute([(int) $orphanId]);
+            $changed++;
+        }
+    } else {
+        $pdo->exec(
+            "DELETE FROM servers
+             WHERE slug IN ('minigames','frontier','events')
+                OR name IN ('Мини-игры','DeepWorld Events','DeepWorld Frontier')"
+        );
+    }
+
+    return $changed;
 }
 
 function deepworld_schema_status(bool $refresh = false): array

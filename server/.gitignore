@@ -7,3 +7,4 @@
 !config/**
 !scripts/
 !scripts/**
+server/deepworld.env

@@ -6,8 +6,12 @@ function user_role_labels(): array
 {
     return [
         'user' => 'Игрок',
-        'support' => 'Агент поддержки',
+        'helper' => 'Хелпер',
         'moderator' => 'Модератор',
+        'head_moderator' => 'Главный модератор',
+        'curator' => 'Куратор',
+        'game_designer' => 'Гейм дизайнер',
+        'support' => 'Агент поддержки',
         'admin' => 'Администратор',
     ];
 }
@@ -20,6 +24,45 @@ function user_role_label(string $role): string
 function user_role_is_valid(string $role): bool
 {
     return array_key_exists($role, user_role_labels());
+}
+
+/** Staff roles that can access support console. */
+function user_role_is_staff(string $role): bool
+{
+    return in_array($role, [
+        'helper',
+        'moderator',
+        'head_moderator',
+        'curator',
+        'game_designer',
+        'support',
+        'admin',
+    ], true);
+}
+
+/** Map website role → LuckPerms group name. */
+function user_role_luckperms_group(string $role): ?string
+{
+    $map = [
+        'admin' => 'admin',
+        'game_designer' => 'game_designer',
+        'curator' => 'curator',
+        'head_moderator' => 'head_moderator',
+        'moderator' => 'moderator',
+        'helper' => 'helper',
+    ];
+    return $map[$role] ?? null;
+}
+
+/**
+ * Staff roles that are pushed to in-game LuckPerms (permanent groups).
+ * Expand when more ranks are wired; keep in sync with Core SYNCED_STAFF_ROLES.
+ *
+ * @return list<string>
+ */
+function user_roles_synced_to_luckperms(): array
+{
+    return ['admin'];
 }
 
 function user_avatar_url(?string $avatar, string $fallback = '/assets/default-avatar.png'): string
@@ -59,9 +102,14 @@ function user_find_by_id(int $id): ?array
         return null;
     }
 
+    $columns = 'id,username,email,role,is_active,status,bio,avatar,skin,balance,created_at,updated_at,last_login';
+    foreach (['sponsor_badge', 'sponsor_tier', 'sponsor_until', 'priority_support'] as $extra) {
+        if (db_column_exists('users', $extra)) {
+            $columns .= ',' . $extra;
+        }
+    }
     $stmt = db()->prepare(
-        'SELECT id,username,email,role,is_active,status,bio,avatar,skin,balance,created_at,updated_at,last_login
-         FROM users WHERE id=? LIMIT 1'
+        'SELECT ' . $columns . ' FROM users WHERE id=? LIMIT 1'
     );
     $stmt->execute([$id]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);

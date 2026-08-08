@@ -65,12 +65,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     'run_console' => ['command' => mb_substr($argument, 0, 1000)],
                     'give_item' => ['item' => mb_substr($argument, 0, 190), 'amount' => $amount],
                     'grant_permission' => ['permission' => mb_substr($argument, 0, 190), 'duration' => mb_substr(trim((string)($_POST['duration'] ?? '')), 0, 80)],
+                    'grant_group' => ['group' => mb_substr($argument, 0, 80), 'duration' => mb_substr(trim((string)($_POST['duration'] ?? '30d')), 0, 80)],
+                    'revoke_group' => ['group' => mb_substr($argument, 0, 80)],
                     'kick_player' => ['reason' => mb_substr($argument !== '' ? $argument : 'Отключено администрацией DeepWorld', 0, 500)],
-                    'sync_player', 'reload_config' => [],
+                    'sync_player' => $argument !== '' ? ['role' => mb_substr($argument, 0, 40)] : [],
+                    'reload_config' => [],
                     default => [],
                 };
 
-                if (in_array($type, ['broadcast', 'run_console', 'give_item', 'grant_permission'], true) && $argument === '') {
+                if (in_array($type, ['broadcast', 'run_console', 'give_item', 'grant_permission', 'grant_group', 'revoke_group'], true) && $argument === '') {
                     throw new RuntimeException('Заполните значение операции.');
                 }
 

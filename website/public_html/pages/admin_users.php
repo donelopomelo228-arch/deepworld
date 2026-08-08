@@ -70,6 +70,40 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
             $message = 'Данные пользователя обновлены. Сессии сайта, лаунчера и игры завершены.';
             user_log_activity((int) current_user_id(), 'admin_user_update', 'Обновлён пользователь ' . (string) $target['username']);
+            $previousRole = (string) ($target['role'] ?? 'user');
+            if ($role !== $previousRole) {
+                try {
+                    require_once app_path('includes/bridge.php');
+                    $bridgeQueued = deepworld_bridge_sync_staff_role(
+                        (string) ($target['username'] ?? ''),
+                        $previousRole,
+                        $role,
+                        $targetId,
+                        (int) current_user_id()
+                    );
+                    if ($bridgeQueued > 0) {
+                        $message .= ' Игровая роль поставлена в очередь Bridge (' . $bridgeQueued . ').';
+                    }
+                } catch (Throwable $bridgeError) {
+                    error_log('Bridge staff role sync [' . request_id() . ']: ' . $bridgeError->getMessage());
+                }
+            }
+            try {
+                require_once app_path('includes/forum.php');
+                if (forum_account_link($targetId) !== null) {
+                    if ($email !== (string) ($target['email'] ?? '')) {
+                        forum_record_sync_job('profile_updated', [
+                            'email' => $email,
+                            'username' => (string) ($target['username'] ?? ''),
+                        ], $targetId);
+                    }
+                    if ($role !== $previousRole) {
+                        forum_record_sync_job('role_updated', ['role' => $role], $targetId);
+                    }
+                }
+            } catch (Throwable $forumError) {
+                error_log('Forum role/profile sync [' . request_id() . ']: ' . $forumError->getMessage());
+            }
         } else {
             throw new RuntimeException('Неизвестное действие.');
         }

@@ -1,0 +1,22 @@
+{
+  "major": 17,
+  "vendor": "Eclipse Temurin",
+  "packages": {
+    "linux-x64": {
+      "url": "https://deepworld.site/downloads/runtime/temurin-17-jre-linux-x64.tar.gz",
+      "mirrors": [],
+      "sha256": "ef491a51a46ef90cc47fbc4abb219fde32483ff91be5ec66ddc896df43524b27",
+      "size": 46642500,
+      "archive": "tar.gz",
+      "executable": "bin/java"
+    },
+    "windows-x64": {
+      "url": "https://deepworld.site/downloads/runtime/temurin-17-jre-windows-x64.zip",
+      "mirrors": [],
+      "sha256": "79a598e1fbb4e16582d92c4ee22280a3c4d72fd52606e1e46b1223c0fe53b0da",
+      "size": 43775068,
+      "archive": "zip",
+      "executable": "bin/javaw.exe"
+    }
+  }
+}

@@ -32,6 +32,7 @@ and native files instead of guessing a classpath.
 - `tools/download_source.py` — downloads public HTTPS/Google Drive archives;
 - `tools/import_modpack.py` — safe import, audit and client/server split;
 - `tools/extract_launch_profile.py` — converts a working Forge instance into a launcher profile;
+- `tools/download_assets.py` — fills `assets/objects` from Mojang CDN (needed if the instance only has indexes);
 - `tools/build_release.py` — creates `manifest.json`, a CDN staging tree and checksums;
 - `tools/resolve_mods.py` — optional resolver for the curated Modrinth baseline;
 - `tests/` — offline tests for archive safety, mod detection and release generation.

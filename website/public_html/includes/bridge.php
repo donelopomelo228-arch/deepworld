@@ -17,10 +17,99 @@ function deepworld_bridge_command_types(): array
         'run_console' => ['label' => 'Команда консоли', 'icon' => 'fa-terminal', 'player_required' => false],
         'give_item' => ['label' => 'Выдать предмет', 'icon' => 'fa-cube', 'player_required' => true],
         'grant_permission' => ['label' => 'Выдать право / привилегию', 'icon' => 'fa-key', 'player_required' => true],
+        'grant_group' => ['label' => 'Выдать LP-группу', 'icon' => 'fa-crown', 'player_required' => true],
+        'revoke_group' => ['label' => 'Снять LP-группу', 'icon' => 'fa-crown', 'player_required' => true],
         'kick_player' => ['label' => 'Отключить игрока', 'icon' => 'fa-user-slash', 'player_required' => true],
         'sync_player' => ['label' => 'Синхронизировать игрока', 'icon' => 'fa-arrows-rotate', 'player_required' => true],
         'reload_config' => ['label' => 'Перезагрузить Bridge', 'icon' => 'fa-rotate', 'player_required' => false],
     ];
+}
+
+/**
+ * Queue Bridge commands so in-game LuckPerms staff groups match website roles.
+ * Currently only {@see user_roles_synced_to_luckperms()} (admin).
+ *
+ * @return int number of commands queued
+ */
+function deepworld_bridge_sync_staff_role(
+    string $playerName,
+    string $oldRole,
+    string $newRole,
+    ?int $userId = null,
+    ?int $createdBy = null
+): int {
+    if (!deepworld_bridge_available()) {
+        return 0;
+    }
+
+    $playerName = mb_substr(trim($playerName), 0, 32);
+    if ($playerName === '') {
+        return 0;
+    }
+
+    $synced = user_roles_synced_to_luckperms();
+    $oldGroup = in_array($oldRole, $synced, true) ? user_role_luckperms_group($oldRole) : null;
+    $newGroup = in_array($newRole, $synced, true) ? user_role_luckperms_group($newRole) : null;
+    if ($oldGroup === $newGroup) {
+        return 0;
+    }
+
+    $servers = db()->query(
+        "SELECT id FROM servers
+         WHERE bridge_enabled=1
+           AND bridge_token IS NOT NULL
+           AND bridge_token<>''"
+    )->fetchAll(PDO::FETCH_ASSOC);
+    if (!$servers) {
+        return 0;
+    }
+
+    $queued = 0;
+    foreach ($servers as $server) {
+        $serverId = (int) ($server['id'] ?? 0);
+        if ($serverId < 1) {
+            continue;
+        }
+        if ($oldGroup !== null) {
+            deepworld_bridge_queue_command(
+                $serverId,
+                'revoke_group',
+                ['group' => $oldGroup],
+                $playerName,
+                null,
+                $userId,
+                $createdBy,
+                9
+            );
+            $queued++;
+        }
+        if ($newGroup !== null) {
+            deepworld_bridge_queue_command(
+                $serverId,
+                'grant_group',
+                ['group' => $newGroup, 'duration' => 'permanent'],
+                $playerName,
+                null,
+                $userId,
+                $createdBy,
+                9
+            );
+            $queued++;
+        }
+        deepworld_bridge_queue_command(
+            $serverId,
+            'sync_player',
+            ['role' => $newRole],
+            $playerName,
+            null,
+            $userId,
+            $createdBy,
+            8
+        );
+        $queued++;
+    }
+
+    return $queued;
 }
 
 function deepworld_bridge_status_labels(): array
@@ -46,7 +135,7 @@ function deepworld_bridge_available(): bool
 
 function deepworld_bridge_token_from_request(): string
 {
-    $authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+    $authorization = trim((string) (request_header('Authorization') ?? $_SERVER['HTTP_AUTHORIZATION'] ?? ''));
     if (preg_match('/^Bearer\s+(.+)$/i', $authorization, $match)) {
         return trim((string)$match[1]);
     }

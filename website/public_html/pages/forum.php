@@ -20,7 +20,7 @@ require_once app_path('includes/header.php');
             <p>Гайды, вопросы по модпакам, предложения, отчёты об ошибках и общение с командой проекта.</p>
             <div class="dw-public-actions">
                 <?php if (forum_is_configured()): ?>
-                    <a class="btn btn-primary" href="<?= e(FORUM_URL) ?>" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> Открыть форум</a>
+                    <a class="btn btn-primary" href="<?= e(FORUM_URL) ?>"><i class="fas fa-comments"></i> Открыть форум</a>
                     <?php if (is_authenticated() && !$link && forum_oauth_configured()): ?>
                         <a class="btn btn-outline" href="/api/forum_oauth.php?action=start"><i class="fas fa-link"></i> Связать аккаунты</a>
                     <?php endif; ?>
@@ -33,10 +33,12 @@ require_once app_path('includes/header.php');
 
     <div class="container dw-public-content">
         <?php if ($status === 'linked'): ?><div class="dw-alert dw-alert-success"><i class="fas fa-circle-check"></i><div>Аккаунт форума успешно связан с DeepWorld ID.</div></div><?php endif; ?>
-        <?php if (in_array($status, ['token_error','profile_error','store_error','invalid_state'], true)): ?><div class="dw-alert dw-alert-error"><i class="fas fa-circle-exclamation"></i><div>Не удалось связать аккаунт форума. Проверьте настройки интеграции или повторите позже.</div></div><?php endif; ?>
+        <?php if ($status === 'unlinked'): ?><div class="dw-alert dw-alert-success"><i class="fas fa-circle-check"></i><div>Аккаунт форума отвязан.</div></div><?php endif; ?>
+        <?php if ($status === 'not_configured'): ?><div class="dw-alert dw-alert-error"><i class="fas fa-circle-exclamation"></i><div>Интеграция форума ещё не настроена администратором.</div></div><?php endif; ?>
+        <?php if (in_array($status, ['token_error','profile_error','store_error','invalid_state','cancelled','no_code'], true)): ?><div class="dw-alert dw-alert-error"><i class="fas fa-circle-exclamation"></i><div>Не удалось связать аккаунт форума. Проверьте настройки интеграции или повторите позже.</div></div><?php endif; ?>
 
         <section class="dw-public-section">
-            <div class="dw-section-heading"><div><span class="dw-section-kicker">Структура</span><h2>Что появится на форуме</h2></div></div>
+            <div class="dw-section-heading"><div><span class="dw-section-kicker">Структура</span><h2><?= forum_is_configured() ? 'Разделы сообщества' : 'Что появится на форуме' ?></h2></div></div>
             <div class="dw-public-grid dw-public-grid-3">
                 <article class="dw-content-card"><span class="dw-card-icon"><i class="fas fa-cubes"></i></span><h3>Разделы модпаков</h3><p>Отдельные обсуждения, FAQ, сборки и технические вопросы каждого сервера.</p></article>
                 <article class="dw-content-card"><span class="dw-card-icon"><i class="fas fa-lightbulb"></i></span><h3>Идеи и голосования</h3><p>Предложения игроков, публичный статус рассмотрения и голосование сообщества.</p></article>
@@ -53,10 +55,10 @@ require_once app_path('includes/header.php');
 
         <?php if ($topics): ?>
             <section class="dw-public-section">
-                <div class="dw-section-heading"><div><span class="dw-section-kicker">Последние обсуждения</span><h2>Сейчас на форуме</h2></div><a href="<?= e(FORUM_URL) ?>" target="_blank" rel="noopener">Все темы <i class="fas fa-arrow-right"></i></a></div>
+                <div class="dw-section-heading"><div><span class="dw-section-kicker">Последние обсуждения</span><h2>Сейчас на форуме</h2></div><a href="<?= e(FORUM_URL) ?>">Все темы <i class="fas fa-arrow-right"></i></a></div>
                 <div class="dw-forum-topic-list">
                     <?php foreach ($topics as $topic): ?>
-                        <a class="dw-forum-topic" href="<?= e((string) ($topic['url'] ?? FORUM_URL)) ?>" target="_blank" rel="noopener">
+                        <a class="dw-forum-topic" href="<?= e((string) ($topic['url'] ?? FORUM_URL)) ?>">
                             <div><strong><?= e((string) ($topic['title'] ?? 'Обсуждение')) ?></strong><span><?= e((string) ($topic['forum']['name'] ?? $topic['forumName'] ?? 'Форум')) ?></span></div>
                             <span><i class="fas fa-message"></i> <?= (int) ($topic['posts'] ?? $topic['replies'] ?? 0) ?></span>
                         </a>

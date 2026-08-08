@@ -86,4 +86,15 @@ public_html/downloads
 
 ## 7. Cron
 
-На текущем этапе сайт работает без обязательного cron. После установки форума потребуется отдельный обработчик очереди `forum_sync_queue`; его расписание определяется после выбора версии Invision Community и окончательных API-операций.
+На текущем этапе сайт работает без обязательного cron для базовых страниц.
+
+После включения Invision Community добавьте минутный cron на worker:
+
+```bash
+curl -fsS -H "X-DeepWorld-Worker-Key: YOUR_FORUM_WORKER_SECRET" \
+  "https://deepworld.site/api/forum_worker.php" >/dev/null
+```
+
+Worker обрабатывает очередь `forum_sync_queue` и входящие `forum_webhook_events`.
+Форум рекомендуется отдавать как `https://deepworld.site/forum` (тот же домен, путь `/forum`), не на поддомене.
+Подробности: `docs/FORUM_IPB_INTEGRATION.md`.

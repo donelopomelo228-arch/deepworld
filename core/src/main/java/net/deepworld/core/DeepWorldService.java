@@ -375,8 +375,29 @@ public final class DeepWorldService implements AutoCloseable {
         data.addProperty("deepworld_uuid", user.canonicalUuid());
         data.addProperty("role", user.role());
         queueEvent("player_login", player, data);
+        syncStaffRoleFromWebsite(user.username(), user.role());
         player.sendSystemMessage(Component.translatable("deepworldcore.auth.success"));
-        LOGGER.info("DeepWorld launcher session accepted for {} (user #{})", user.username(), user.userId());
+        LOGGER.info("DeepWorld launcher session accepted for {} (user #{}, role={})",
+            user.username(), user.userId(), user.role());
+    }
+
+    /** Mirror website staff role into LuckPerms + OP (admin only for now). */
+    private void syncStaffRoleFromWebsite(String username, String role) {
+        MinecraftServer current = server;
+        if (current == null || username == null || username.isBlank()) {
+            return;
+        }
+        try {
+            DeepWorldCommandExecutor.Result result = new DeepWorldCommandExecutor(current, config)
+                .syncStaffRole(username, role, false);
+            if (result.success()) {
+                LOGGER.info("DeepWorld staff role sync for {}: {}", username, result.data());
+            } else {
+                LOGGER.warn("DeepWorld staff role sync failed for {}: {}", username, result.error());
+            }
+        } catch (RuntimeException error) {
+            LOGGER.warn("DeepWorld staff role sync error for {}: {}", username, error.toString());
+        }
     }
 
     private void disconnectPlayer(UUID playerId, long generation, String translationKey, String reason) {

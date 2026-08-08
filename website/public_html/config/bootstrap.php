@@ -40,6 +40,8 @@ require_once BASE_PATH . '/includes/crypto.php';
 require_once BASE_PATH . '/includes/auth.php';
 require_once BASE_PATH . '/includes/notifications.php';
 require_once BASE_PATH . '/includes/launcher.php';
+require_once BASE_PATH . '/includes/donations.php';
+require_once BASE_PATH . '/includes/community.php';
 
 /** @var PDO $pdo */
 $pdo = db();

@@ -378,20 +378,57 @@ def main() -> int:
                     missing.append(f"libraries/{native_rel}")
 
         # The client JAR normally belongs to the oldest/base version in the chain.
+        # For Forge/NeoForge, FML loads the patched client from libraryDirectory
+        # (client-*-srg/extra + forge-*-client). Putting vanilla versions/*.jar on
+        # -cp creates a duplicate module (`_1._20._1`) and crashes at launch.
         chain = list(merged.get("_version_chain") or [version_id])
+        main_class = str(merged.get("mainClass") or "")
+        is_mod_loader = "forge" in version_id.lower() or "neoforge" in version_id.lower() \
+            or "bootstraplauncher" in main_class.lower()
         client_jar_rel = ""
         for candidate_id in chain:
             candidate = root / "versions" / candidate_id / f"{candidate_id}.jar"
             if candidate.is_file():
                 client_jar_rel = f"versions/{candidate_id}/{candidate_id}.jar"
-                if client_jar_rel not in libraries:
-                    libraries.append(client_jar_rel)
                 runtime_files.append(client_jar_rel)
                 if target_runtime:
                     copy_file(root, candidate, target_runtime, client_jar_rel)
+                if not is_mod_loader and client_jar_rel not in libraries:
+                    libraries.append(client_jar_rel)
                 break
-        if not client_jar_rel:
+        if not client_jar_rel and not is_mod_loader:
             missing.append("Minecraft client JAR")
+
+        # Safety net: never put vanilla version jars on Forge/NeoForge classpath.
+        if is_mod_loader:
+            libraries[:] = [
+                item for item in libraries
+                if not (
+                    item.replace("\\", "/").lower().startswith("versions/")
+                    and item.lower().endswith(".jar")
+                    and "forge" not in item.lower()
+                    and "neoforge" not in item.lower()
+                )
+            ]
+
+        # Forge installer outputs that FML discovers via -DlibraryDirectory.
+        forge_runtime_patterns = (
+            "libraries/net/minecraft/client/",
+            "libraries/net/minecraftforge/forge/",
+            "libraries/net/minecraftforge/fmlcore/",
+            "libraries/net/minecraftforge/javafmllanguage/",
+            "libraries/net/minecraftforge/lowcodelanguage/",
+            "libraries/net/minecraftforge/mclanguage/",
+        )
+        for pattern in forge_runtime_patterns:
+            source_root = root / pathlib.PurePosixPath(pattern)
+            if not source_root.is_dir():
+                continue
+            for jar in source_root.rglob("*.jar"):
+                rel = str(jar.relative_to(root)).replace("\\", "/")
+                runtime_files.append(rel)
+                if target_runtime:
+                    copy_file(root, jar, target_runtime, rel)
 
         # Copy version JSON chain for diagnostics and future migrations.
         for candidate_id in chain:
@@ -400,6 +437,13 @@ def main() -> int:
                 rel = f"versions/{candidate_id}/{candidate_id}.json"
                 copy_file(root, json_path, target_runtime, rel)
                 runtime_files.append(rel)
+
+        # Always ship extracted natives with the runtime tree.
+        if target_runtime and natives_target.is_dir():
+            for native in natives_target.rglob("*"):
+                if native.is_file():
+                    rel = str(native.relative_to(target_runtime)).replace("\\", "/")
+                    runtime_files.append(rel)
 
         arguments = merged.get("arguments") if isinstance(merged.get("arguments"), dict) else {}
         jvm = flatten_arguments(arguments.get("jvm"), context)
@@ -415,8 +459,25 @@ def main() -> int:
         if logging_argument:
             jvm.append(logging_argument)
         game = [arg.replace("${assets_index_name}", asset_id) for arg in game]
-        if args.server_host and "--server" not in game:
-            game += ["--server", args.server_host, "--port", str(max(1, min(65535, args.server_port)))]
+        # Minecraft 1.20+ ignores --server/--port; use quickPlay for auto-join.
+        cleaned: list[str] = []
+        skip = False
+        for arg in game:
+            if skip:
+                skip = False
+                continue
+            if arg in ("--server", "--port", "--quickPlayMultiplayer"):
+                skip = True
+                continue
+            cleaned.append(arg)
+        game = cleaned
+        if args.server_host:
+            port = max(1, min(65535, args.server_port))
+            address = args.server_host if port == 25565 else f"{args.server_host}:{port}"
+            game += ["--quickPlayMultiplayer", address]
+        elif "${server_host}" not in " ".join(game):
+            # Leave placeholders for the DeepWorld launcher to fill at runtime.
+            game += ["--quickPlayMultiplayer", "${server_host}:${server_port}"]
 
         profile = {
             "schema": 1,

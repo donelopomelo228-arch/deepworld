@@ -80,6 +80,9 @@ if (!defined('TRUSTED_PROXIES')) {
     $proxies = array_values(array_filter(array_map('trim', explode(',', (string) env_value('TRUSTED_PROXIES', '')))));
     define('TRUSTED_PROXIES', $proxies);
 }
+if (!defined('LAUNCHER_PUBLISH_TOKEN')) {
+    define('LAUNCHER_PUBLISH_TOKEN', (string) env_value('LAUNCHER_PUBLISH_TOKEN', ''));
+}
 if (!defined('DEVELOPMENT')) {
     define('DEVELOPMENT', APP_DEBUG);
 }

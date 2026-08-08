@@ -17,7 +17,7 @@ iteration. The development sequence is:
 
 ## Launcher completion gates
 
-- trusted Java runtime packages are published with SHA-256;
+- [x] trusted Java runtime packages are published with SHA-256 (Temurin 17 linux/windows on deepworld.site/downloads/runtime/, wired into Industrial 0.2.0-alpha);
 - Windows NSIS installer is built in GitHub Actions;
 - install/repair/launch works in a clean Windows VM;
 - mandatory launcher updates are tested;

@@ -13,7 +13,15 @@ import urllib.parse
 from typing import Any, Iterable
 
 CHUNK = 1024 * 1024
-EXCLUDE_NAMES = {"manifest.json", "installed.json", ".DS_Store", "Thumbs.db"}
+EXCLUDE_NAMES = {
+    "manifest.json",
+    "installed.json",
+    ".DS_Store",
+    "Thumbs.db",
+    ".gitignore",
+    ".gitkeep",
+    ".gitattributes",
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -55,7 +63,8 @@ def normalized_url(base: str, rel: str) -> str:
     base = base.strip().rstrip("/")
     if not base.startswith("https://"):
         raise RuntimeError(f"Release URL must use HTTPS: {base}")
-    encoded = "/".join(urllib.parse.quote(part, safe="@()+,._-") for part in rel.split("/"))
+    # Keep common filename punctuation; encode spaces and '+'.
+    encoded = "/".join(urllib.parse.quote(part, safe="@(),._-") for part in rel.split("/"))
     return f"{base}/{encoded}"
 
 
