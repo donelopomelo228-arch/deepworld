@@ -29,7 +29,7 @@ jobs:
         run: gradle clean build --no-daemon
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: deepworld-core-${{ github.ref_name }}
           path: core/build/libs/*.jar
